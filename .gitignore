@@ -1,0 +1,10 @@
+.env
+/hasil/
+/data/
+/dist/
+node_modules/
+/studio
+/web/dist/
+/web/test-results/
+CLAUDE.md
+/docs/

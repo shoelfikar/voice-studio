@@ -1,0 +1,6 @@
+{
+ "error": {
+  "message": "Timed speech output is too large; use a shorter input or a smaller audio format.",
+  "code": 400
+ }
+}

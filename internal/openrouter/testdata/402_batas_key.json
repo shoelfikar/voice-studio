@@ -1,0 +1,10 @@
+{
+ "error": {
+  "message": "This request requires at least $0.50 in balance for audio. To increase, visit https://openrouter.ai/workspaces/default/keys/HASH-KEY and adjust the key's total limit",
+  "code": 402,
+  "metadata": {
+   "limit_source": "openrouter_key_limit",
+   "scope": "key_limit"
+  }
+ }
+}

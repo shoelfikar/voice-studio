@@ -1,0 +1,13 @@
+{
+ "catatan": "Ditulis tangan. 429 harian belum pernah diamati; header dan isinya perkiraan dari 429_menit.json.",
+ "header": {
+  "X-Ratelimit-Limit": "1000",
+  "X-Ratelimit-Remaining": "0"
+ },
+ "body": {
+  "error": {
+   "message": "Rate limit exceeded: free-models-per-day.",
+   "code": 429
+  }
+ }
+}

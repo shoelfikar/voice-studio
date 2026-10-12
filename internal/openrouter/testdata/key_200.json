@@ -1,0 +1,16 @@
+{
+ "data": {
+  "is_free_tier": false,
+  "usage": 0,
+  "limit": 1,
+  "limit_remaining": 1,
+  "free_model_daily_requests": {
+   "limit": 1000,
+   "remaining": 928,
+   "used": 72
+  },
+  "data_policy": {
+   "free_model_training_disabled": false
+  }
+ }
+}

@@ -39,6 +39,10 @@ func New(c Config) (http.Handler, error) {
 	mux.HandleFunc("POST /api/logout", s.logout)
 	mux.HandleFunc("GET /api/me", s.user(s.me))
 	mux.HandleFunc("POST /api/me/password", s.session(s.changePassword))
+	mux.HandleFunc("GET /api/admin/users", s.admin(s.listUsers))
+	mux.HandleFunc("POST /api/admin/users", s.admin(s.createUser))
+	mux.HandleFunc("PATCH /api/admin/users/{id}", s.admin(s.updateUser))
+	mux.HandleFunc("DELETE /api/admin/users/{id}", s.admin(s.deleteUser))
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { fail(w, 404, "tidak_ada", "Alamat ini tidak ada.") })
 	mux.HandleFunc("/", s.ui)
 	return headers(http.NewCrossOriginProtection().Handler(mux)), nil

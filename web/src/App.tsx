@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api, Galat, pesan, type Akun } from './api'
 import { Kerangka } from './components/Kerangka'
 import { Tombol } from './components/dasar/Tombol'
+import { Admin } from './pages/Admin'
 import { GantiPassword } from './pages/GantiPassword'
 import { Masuk } from './pages/Masuk'
 import { Studio } from './pages/Studio'
@@ -54,7 +55,7 @@ export function App() {
       if (alamat === '/password') return <GantiPassword selesai={muat} />
       return (
         <Kerangka akun={akun} keluar={() => setSesi({ jenis: 'keluar' })}>
-          <Studio />
+          {alamat === '/admin' && akun.is_admin ? <Admin saya={akun} berubah={muat} /> : <Studio />}
         </Kerangka>
       )
     }

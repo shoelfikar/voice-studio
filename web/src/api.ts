@@ -1,0 +1,36 @@
+export type Akun = {
+  id: number
+  username: string
+  is_admin: boolean
+  must_change_password: boolean
+  daily_limit: number
+  disabled: boolean
+  used: number
+}
+
+export class Galat extends Error {
+  constructor(
+    readonly status: number,
+    readonly kode: string,
+    pesan: string,
+  ) {
+    super(pesan)
+  }
+}
+
+/** Memanggil API. Semua kegagalan dilempar sebagai Galat dengan pesan yang siap ditampilkan. */
+export async function api<T = void>(metode: string, jalur: string, isi?: object): Promise<T> {
+  let r: Response
+  try {
+    r = await fetch('/api' + jalur, { method: metode, body: isi && JSON.stringify(isi) })
+  } catch {
+    throw new Galat(0, 'jaringan', 'Tidak bisa terhubung ke server. Coba lagi.')
+  }
+  if (r.ok) return r.status === 204 ? (undefined as T) : r.json()
+  const e = await r.json().catch(() => null)
+  const g = new Galat(r.status, e?.error?.code ?? 'server', e?.error?.message ?? 'Server gagal memproses permintaan ini. Coba lagi.')
+  if (jalur !== '/me' && (g.kode === 'belum_masuk' || g.kode === 'wajib_ganti_password')) dispatchEvent(new Event('sesi-berubah'))
+  throw g
+}
+
+export const pesan = (e: unknown) => (e instanceof Error ? e.message : String(e))

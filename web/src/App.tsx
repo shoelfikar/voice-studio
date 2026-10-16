@@ -1,0 +1,63 @@
+import { useCallback, useEffect, useState } from 'react'
+import { api, Galat, pesan, type Akun } from './api'
+import { Kerangka } from './components/Kerangka'
+import { Tombol } from './components/dasar/Tombol'
+import { Admin } from './pages/Admin'
+import { GantiPassword } from './pages/GantiPassword'
+import { Masuk } from './pages/Masuk'
+import { Studio } from './pages/Studio'
+import { useAlamat } from './useAlamat'
+
+type Sesi = { jenis: 'memuat' | 'keluar' | 'wajib-ganti' } | { jenis: 'gagal'; pesan: string } | { jenis: 'masuk'; akun: Akun }
+
+export function App() {
+  const [sesi, setSesi] = useState<Sesi>({ jenis: 'memuat' })
+  const [alamat] = useAlamat()
+
+  const muat = useCallback(async () => {
+    try {
+      setSesi({ jenis: 'masuk', akun: await api<Akun>('GET', '/me') })
+    } catch (e) {
+      const kode = e instanceof Galat ? e.kode : ''
+      if (kode === 'belum_masuk') setSesi({ jenis: 'keluar' })
+      else if (kode === 'wajib_ganti_password') setSesi({ jenis: 'wajib-ganti' })
+      else setSesi({ jenis: 'gagal', pesan: pesan(e) })
+    }
+  }, [])
+
+  useEffect(() => void muat(), [muat])
+
+  const masuk = sesi.jenis === 'masuk'
+  useEffect(() => {
+    if (!masuk) return
+    // Sesi bisa berakhir di tengah pemakaian, misalnya karena akun dinonaktifkan.
+    addEventListener('sesi-berubah', muat)
+    return () => removeEventListener('sesi-berubah', muat)
+  }, [masuk, muat])
+
+  switch (sesi.jenis) {
+    case 'memuat':
+      return null
+    case 'keluar':
+      return <Masuk selesai={muat} />
+    case 'wajib-ganti':
+      return <GantiPassword wajib selesai={muat} />
+    case 'gagal':
+      return (
+        <main className="mx-auto max-w-form p-4 pt-16">
+          <h1 className="text-judul font-semibold">Studio Suara tidak bisa dimuat</h1>
+          <p className="my-4 text-teks-2">{sesi.pesan}</p>
+          <Tombol utama onClick={muat}>Coba lagi</Tombol>
+        </main>
+      )
+    case 'masuk': {
+      const { akun } = sesi
+      if (alamat === '/password') return <GantiPassword selesai={muat} />
+      return (
+        <Kerangka akun={akun} keluar={() => setSesi({ jenis: 'keluar' })}>
+          {alamat === '/admin' && akun.is_admin ? <Admin saya={akun} berubah={muat} /> : <Studio />}
+        </Kerangka>
+      )
+    }
+  }
+}

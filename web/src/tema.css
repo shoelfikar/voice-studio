@@ -1,0 +1,95 @@
+@import "tailwindcss";
+@import "@fontsource-variable/atkinson-hyperlegible-next";
+
+@theme {
+  --breakpoint-*: initial;
+  --breakpoint-lebar: 64rem;
+
+  --font-sans: "Atkinson Hyperlegible Next Variable", system-ui, sans-serif;
+  --text-*: initial;
+  --text-kecil: 0.8125rem;
+  --text-kecil--line-height: 1.125rem;
+  --text-dasar: 0.9375rem;
+  --text-dasar--line-height: 1.375rem;
+  --text-naskah: 1.0625rem;
+  --text-naskah--line-height: 1.75rem;
+  --text-judul: 1.375rem;
+  --text-judul--line-height: 1.75rem;
+
+  --radius-*: initial;
+  --radius-tag: 0.1875rem;
+  --radius-kontrol: 0.375rem;
+  --radius-panel: 0.75rem;
+
+  --container-form: 22.5rem;
+  --container-halaman: 60rem;
+  --tracking-nama: -0.02em;
+  --shadow-mengapung: 0 4px 16px rgb(0 0 0 / 0.18);
+
+  --ease-keluar: cubic-bezier(0.2, 0, 0, 1);
+
+  --color-*: initial;
+  --color-latar: #F3F4FA;
+  --color-panel: #FFFFFF;
+  --color-angkat: #E6E8F3;
+  --color-garis: #D9DCEA;
+  --color-batas: #7C819D;
+  --color-teks: #1B1D2A;
+  --color-teks-2: #555A74;
+  --color-aksen: #4149B8;
+  --color-aksen-lembut: #E1E4FB;
+  --color-di-aksen: #FFFFFF;
+  --color-aksen-hover: color-mix(in oklab, var(--color-aksen), var(--color-teks) 10%);
+  --color-aksen-tekan: color-mix(in oklab, var(--color-aksen), var(--color-teks) 20%);
+  --color-cue: #8C3A1C;
+  --color-cue-latar: #FCE6DC;
+  --color-selesai: #1F6B45;
+  --color-gagal: #B3263A;
+  --color-gagal-latar: #FBE4E7;
+  --color-di-gagal: #FFFFFF;
+  --color-tahan: #7A5200;
+  --color-tahan-latar: #FBEBC8;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-latar: #1B1D2A;
+    --color-panel: #252838;
+    --color-angkat: #30344A;
+    --color-garis: #373B52;
+    --color-batas: #8186A6;
+    --color-teks: #ECEDF5;
+    --color-teks-2: #A9ADC4;
+    --color-aksen: #9AA5FF;
+    --color-aksen-lembut: #343A63;
+    --color-di-aksen: #14162A;
+    --color-cue: #FFB59E;
+    --color-cue-latar: #3A2D36;
+    --color-selesai: #7FD6A6;
+    --color-gagal: #FF9AA6;
+    --color-gagal-latar: #46293A;
+    --color-di-gagal: #2A0F16;
+    --color-tahan: #F2C565;
+    --color-tahan-latar: #403726;
+  }
+}
+
+@layer base {
+  :root { color-scheme: light dark; }
+  body { @apply bg-latar text-teks text-dasar font-sans; }
+  button, a { @apply cursor-pointer transition-colors duration-100; }
+  dialog, [popover] { @apply text-teks; }
+  :focus-visible { outline: 2px solid var(--color-aksen); outline-offset: 2px; }
+}
+
+/* Di ponsel dialog naik dari bawah; di laptop berada di tengah. */
+@utility panel-dialog {
+  @apply m-auto mb-0 w-full max-w-full rounded-t-panel bg-panel p-4 pb-6 transition-transform duration-200 ease-keluar;
+  @apply lebar:mb-auto lebar:max-w-md lebar:rounded-panel lebar:p-6;
+  &::backdrop { background: rgb(0 0 0 / 0.5); }
+  @starting-style { transform: translateY(2rem); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::backdrop { transition-duration: 0s !important; animation-duration: 0s !important; }
+}

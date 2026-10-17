@@ -1,0 +1,165 @@
+// Package openrouter memanggil API OpenRouter lewat HTTP, hanya untuk model gratis.
+package openrouter
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"mime"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const (
+	speechModel = "fish-audio/s3-pro:free"
+	// Respons dengan timestamp dibatasi OpenRouter 10 MiB; sisanya ruang untuk JSON-nya.
+	maxResponse = 16 << 20
+)
+
+var errPaid = errors.New("model berbayar ditolak")
+
+type Client struct {
+	key  string
+	url  string
+	http *http.Client
+}
+
+func New(key string) *Client {
+	return &Client{key: key, url: "https://openrouter.ai/api/v1", http: &http.Client{Timeout: 2 * time.Minute}}
+}
+
+// WithTransport mengganti jaringan, untuk tes.
+func (c *Client) WithTransport(rt http.RoundTripper) *Client {
+	return &Client{key: c.key, url: c.url, http: &http.Client{Timeout: c.http.Timeout, Transport: rt}}
+}
+
+// Error adalah jawaban OpenRouter selain 200. Request seperti ini tidak memotong kuota harian.
+type Error struct {
+	Status  int
+	Message string    // hanya untuk log
+	Minute  bool      // batas per menit, bukan harian
+	Reset   time.Time // kosong bila OpenRouter tidak mengirimnya
+}
+
+func (e *Error) Error() string { return fmt.Sprintf("openrouter %d: %s", e.Status, e.Message) }
+
+type Word struct {
+	Text  string  `json:"text"`
+	Start float64 `json:"start"`
+	End   float64 `json:"end"`
+}
+
+type Speech struct {
+	PCM   []byte // 16-bit little-endian, mono
+	Rate  int
+	Words []Word
+}
+
+// Speak membuat audio dengan suara bawaan Fish.
+func (c *Client) Speak(ctx context.Context, text string, speed float64) (Speech, error) {
+	return c.speak(ctx, speechModel, text, speed)
+}
+
+func (c *Client) speak(ctx context.Context, model, text string, speed float64) (Speech, error) {
+	if !strings.HasSuffix(model, ":free") {
+		return Speech{}, fmt.Errorf("%w: %s", errPaid, model)
+	}
+	body, err := json.Marshal(map[string]any{
+		"model": model, "input": text, "speed": speed,
+		"response_format": "pcm", "timestamp_granularities": []string{"word"},
+	})
+	if err != nil {
+		return Speech{}, err
+	}
+	var out struct {
+		Audio     string `json:"audio"`
+		MediaType string `json:"media_type"`
+		Words     []Word `json:"words"`
+	}
+	if err := c.do(ctx, http.MethodPost, "/audio/speech", body, &out); err != nil {
+		return Speech{}, err
+	}
+	kind, p, err := mime.ParseMediaType(out.MediaType)
+	rate, _ := strconv.Atoi(p["rate"])
+	if err != nil || kind != "audio/pcm" || rate <= 0 || p["channels"] != "1" {
+		return Speech{}, fmt.Errorf("format audio tidak dikenal: %q", out.MediaType)
+	}
+	pcm, err := base64.StdEncoding.DecodeString(out.Audio)
+	if err != nil {
+		return Speech{}, fmt.Errorf("audio: %w", err)
+	}
+	if len(pcm) == 0 || len(pcm)%2 != 0 {
+		return Speech{}, fmt.Errorf("audio kosong atau terpotong: %d byte", len(pcm))
+	}
+	return Speech{pcm, rate, out.Words}, nil
+}
+
+// Quota adalah kuota harian model gratis untuk seluruh akun. Angkanya terlambat beberapa menit.
+type Quota struct {
+	Limit int `json:"limit"`
+	Used  int `json:"used"`
+}
+
+func (c *Client) Quota(ctx context.Context) (Quota, error) {
+	var out struct {
+		Data struct {
+			Daily *Quota `json:"free_model_daily_requests"`
+		}
+	}
+	if err := c.do(ctx, http.MethodGet, "/key", nil, &out); err != nil {
+		return Quota{}, err
+	}
+	if out.Data.Daily == nil {
+		return Quota{}, errors.New("jawaban /key tidak memuat kuota harian")
+	}
+	return *out.Data.Daily, nil
+}
+
+func (c *Client) do(ctx context.Context, method, path string, body []byte, out any) error {
+	if c.key == "" {
+		return &Error{Status: http.StatusUnauthorized, Message: "OPENROUTER_API_KEY belum diisi"}
+	}
+	r, err := http.NewRequestWithContext(ctx, method, c.url+path, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	r.Header.Set("Authorization", "Bearer "+c.key)
+	r.Header.Set("Content-Type", "application/json")
+	res, err := c.http.Do(r)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	b, err := io.ReadAll(io.LimitReader(res.Body, maxResponse))
+	if res.StatusCode != http.StatusOK {
+		return readError(res, b)
+	}
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(b, out)
+}
+
+func readError(res *http.Response, body []byte) *Error {
+	var in struct {
+		Error struct {
+			Message  string
+			Metadata struct {
+				LimitSource string `json:"limit_source"`
+			}
+		}
+	}
+	json.Unmarshal(body, &in) // badan yang bukan JSON tetap menjadi Error berstatus
+	e := &Error{Status: res.StatusCode, Message: in.Error.Message}
+	e.Minute = e.Status == http.StatusTooManyRequests && in.Error.Metadata.LimitSource == "openrouter_free_tier_per_minute"
+	if ms, err := strconv.ParseInt(res.Header.Get("X-RateLimit-Reset"), 10, 64); err == nil {
+		e.Reset = time.UnixMilli(ms)
+	}
+	return e
+}

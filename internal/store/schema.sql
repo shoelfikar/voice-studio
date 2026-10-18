@@ -51,7 +51,8 @@ CREATE TABLE takes (                    -- satu versi audio, sekaligus satu peke
   segment_id TEXT NOT NULL REFERENCES segments(id) ON DELETE CASCADE,
   text TEXT NOT NULL, voice_id TEXT, voice_name TEXT NOT NULL, speed REAL NOT NULL,
   status TEXT NOT NULL CHECK (status IN ('antre','dibuat','selesai','gagal','tertahan')),
-  error TEXT NOT NULL DEFAULT '',
+  error TEXT NOT NULL DEFAULT '',       -- kode alasan, lihat jobs.go
+  quota_day TEXT NOT NULL DEFAULT '',   -- hari UTC jatah yang dipesan, kosong bila sudah dikembalikan
   sample_rate INTEGER, duration_ms INTEGER,
   words TEXT,                           -- JSON [{text,start,end}], NULL bila tidak ada
   created_at TEXT NOT NULL
@@ -69,5 +70,7 @@ CREATE TABLE transcript_parts (         -- satu potongan, sekaligus satu pekerja
   position INTEGER NOT NULL,
   status TEXT NOT NULL CHECK (status IN ('antre','dibuat','selesai','gagal','tertahan')),
   error TEXT NOT NULL DEFAULT '',
+  quota_day TEXT NOT NULL DEFAULT '',
   text TEXT NOT NULL DEFAULT ''
 );
+CREATE INDEX takes_status ON takes(status);

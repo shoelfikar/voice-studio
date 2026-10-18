@@ -50,6 +50,10 @@ func Open(dir string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	// SQLite hanya punya satu penulis. Dengan satu koneksi, request mengantre adil di Go;
+	// tanpa ini, banyak penulis serentak kehabisan busy_timeout. Jangan memanggil s.db selagi
+	// rows atau tx masih terbuka.
+	db.SetMaxOpenConns(1)
 	s := &Store{db: db, dir: dir}
 	if err := errors.Join(s.migrate(), s.cleanFiles()); err != nil {
 		db.Close()

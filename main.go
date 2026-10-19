@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"studio-suara/internal/openrouter"
+	"studio-suara/internal/queue"
 	"studio-suara/internal/store"
 	"studio-suara/internal/web"
 	ui "studio-suara/web"
@@ -84,7 +85,15 @@ func run() error {
 	}
 	srv := &http.Server{Addr: *addr, Handler: h, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
+	worker := make(chan struct{})
+	go func() {
+		defer close(worker)
+		queue.New(st, client).Run(ctx)
+	}()
+	defer func() { // sebelum st.Close
+		stop()
+		<-worker
+	}()
 	done := make(chan error, 1)
 	go func() {
 		if *cert != "" {

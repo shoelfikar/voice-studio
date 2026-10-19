@@ -1,11 +1,15 @@
 package web
 
 import (
+	"context"
 	"errors"
+	"log"
 	"net/http"
 	"regexp"
 	"strconv"
+	"time"
 
+	"studio-suara/internal/openrouter"
 	"studio-suara/internal/store"
 )
 
@@ -125,4 +129,26 @@ func pathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 		return 0, false
 	}
 	return id, true
+}
+
+// accountQuota melaporkan kuota seluruh akun OpenRouter. account bernilai null bila OpenRouter
+// tidak bisa dihubungi, supaya halaman admin tetap bisa dipakai.
+func (s *server) accountQuota(w http.ResponseWriter, r *http.Request, _ store.User) {
+	held, err := s.Store.AdminHold()
+	if err != nil {
+		failErr(w, r, err)
+		return
+	}
+	out := struct {
+		Account *openrouter.Quota `json:"account"`
+		Held    string            `json:"held"`
+	}{Held: held}
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	if q, err := s.OpenRouter.Quota(ctx); err != nil {
+		log.Printf("kuota akun: %v", err)
+	} else {
+		out.Account = &q
+	}
+	send(w, 200, out)
 }

@@ -3,6 +3,7 @@ package web
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"log"
@@ -16,6 +17,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"studio-suara/internal/openrouter"
 	"studio-suara/internal/store"
 	ui "studio-suara/web"
 )
@@ -41,7 +43,7 @@ func newApp(t *testing.T, edit ...func(*Config)) *app {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Close() })
-	c := Config{Store: s, UI: ui.Dist()}
+	c := Config{Store: s, OpenRouter: openrouter.New(""), UI: ui.Dist()}
 	for _, f := range edit {
 		f(&c)
 	}
@@ -50,6 +52,21 @@ func newApp(t *testing.T, edit ...func(*Config)) *app {
 		t.Fatal(err)
 	}
 	return &app{t, h, s}
+}
+
+// upstream adalah OpenRouter palsu tanpa jaringan.
+type upstream struct {
+	handler http.HandlerFunc
+	down    bool
+}
+
+func (u *upstream) RoundTrip(r *http.Request) (*http.Response, error) {
+	if u.down {
+		return nil, errors.New("connection refused")
+	}
+	w := httptest.NewRecorder()
+	u.handler(w, r)
+	return w.Result(), nil
 }
 
 // do mengirim request sebagai pemilik cookie dan memeriksa statusnya.
@@ -169,6 +186,23 @@ func TestNonaktifMemutusSesi(t *testing.T) {
 	a.do(admin, "DELETE", path, "", 404)
 }
 
+func TestKuotaAkun(t *testing.T) {
+	up := &upstream{handler: func(w http.ResponseWriter, r *http.Request) {
+		http.ServeFile(w, r, "../openrouter/testdata/key_200.json")
+	}}
+	a := newApp(t, func(c *Config) { c.OpenRouter = openrouter.New("k").WithTransport(up) })
+	_, admin := a.account("admin", true)
+	_, member := a.account("sinta", false)
+	a.do(member, "GET", "/api/admin/quota", "", 403)
+	if b := a.do(admin, "GET", "/api/admin/quota", "", 200).Body.String(); b != `{"account":{"limit":1000,"used":72},"held":""}`+"\n" {
+		t.Error(b)
+	}
+	up.down = true
+	if b := a.do(admin, "GET", "/api/admin/quota", "", 200).Body.String(); b != `{"account":null,"held":""}`+"\n" {
+		t.Error(b)
+	}
+}
+
 func TestBuatAkun(t *testing.T) {
 	a := newApp(t)
 	_, admin := a.account("admin", true)
@@ -271,14 +305,20 @@ func TestHalaman(t *testing.T) {
 
 func TestKeyTidakBocor(t *testing.T) {
 	const canary = "sk-or-v1-kenari-tidak-boleh-terlihat"
-	t.Setenv("OPENROUTER_API_KEY", canary)
 	var out bytes.Buffer
 	log.SetOutput(&out)
 	defer log.SetOutput(os.Stderr)
 
-	a := newApp(t)
+	// OpenRouter palsu yang selalu gagal, supaya pesan error-nya masuk log.
+	up := &upstream{handler: func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+canary {
+			t.Error("key tidak sampai ke OpenRouter")
+		}
+		w.WriteHeader(500)
+	}}
+	a := newApp(t, func(c *Config) { c.OpenRouter = openrouter.New(canary).WithTransport(up) })
 	id, admin := a.account("admin", true)
-	reqs := [][3]string{{"GET", "/", ""}, {"GET", "/api/me", ""}, {"GET", "/api/admin/users", ""}, {"POST", "/api/admin/users", "{"}, {"PATCH", fmt.Sprintf("/api/admin/users/%d", id), `{"daily_limit":5}`}, {"GET", "/api/x", ""}}
+	reqs := [][3]string{{"GET", "/", ""}, {"GET", "/api/me", ""}, {"GET", "/api/admin/users", ""}, {"GET", "/api/admin/quota", ""}, {"POST", "/api/admin/users", "{"}, {"PATCH", fmt.Sprintf("/api/admin/users/%d", id), `{"daily_limit":5}`}, {"GET", "/api/x", ""}}
 	send := func() {
 		for _, x := range reqs {
 			r := httptest.NewRequest(x[0], x[1], strings.NewReader(x[2]))
@@ -289,6 +329,11 @@ func TestKeyTidakBocor(t *testing.T) {
 		}
 	}
 	send()
+	up.down = true // juga jalur error jaringan
+	send()
+	if !strings.Contains(out.String(), "openrouter 500") {
+		t.Error("jalur error OpenRouter tidak terpicu")
+	}
 	a.s.Close() // memaksa jalur error 500 dan log-nya
 	send()
 	if !strings.Contains(out.String(), "database is closed") {

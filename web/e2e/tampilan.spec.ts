@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import type { Akun } from '../src/api'
+import type { Akun, KuotaAkun } from '../src/api'
 
 // Setiap fase menambahkan layar dan state-nya ke daftar ini.
 
@@ -40,7 +40,8 @@ async function periksa(page: Page) {
 }
 
 const masuk = { 'GET /me': { isi: saya } }
-const admin = { ...masuk, 'GET /admin/users': { isi: tim } }
+const kuota = (isi: Partial<KuotaAkun> = {}): Jawab => ({ isi: { account: { limit: 1000, used: 31 }, held: '', ...isi } })
+const admin = { ...masuk, 'GET /admin/users': { isi: tim }, 'GET /admin/quota': kuota() }
 
 const layar: Record<string, { alamat?: string; api: Record<string, Jawab | 'gantung'>; lalu: (p: Page) => Promise<void> }> = {
   masuk: { api: { 'GET /me': galat(401, 'belum_masuk', '') }, lalu: (p) => expect(p.getByRole('heading', { name: 'Masuk' })).toBeVisible() },
@@ -82,10 +83,31 @@ const layar: Record<string, { alamat?: string; api: Record<string, Jawab | 'gant
       await expect(p.getByRole('button', { name: 'Keluar' })).toBeInViewport({ ratio: 1 })
     },
   },
-  admin: { alamat: '/admin', api: admin, lalu: (p) => expect(p.getByText('Jatah habis')).toBeVisible() },
-  'admin, kosong': { alamat: '/admin', api: { ...masuk, 'GET /admin/users': { isi: [saya] } }, lalu: (p) => expect(p.getByText('Buat akun untuk timmu')).toBeVisible() },
-  'admin, memuat': { alamat: '/admin', api: { ...masuk, 'GET /admin/users': 'gantung' }, lalu: (p) => expect(p.getByLabel('Memuat daftar akun')).toBeVisible() },
-  'admin, gagal': { alamat: '/admin', api: { ...masuk, 'GET /admin/users': galat(500, 'server', 'Server gagal memproses permintaan ini. Coba lagi.') }, lalu: (p) => expect(p.getByRole('button', { name: 'Coba lagi' })).toBeVisible() },
+  admin: { alamat: '/admin', api: admin, lalu: async (p) => {
+      await expect(p.getByText('Jatah habis')).toBeVisible()
+      await expect(p.getByText('Akun OpenRouter: 31 dari 1000 terpakai hari ini')).toBeVisible()
+      await expect(p.getByText('melebihi kuota')).toHaveCount(0)
+    },
+  },
+  'admin, kuota tidak diketahui': {
+    alamat: '/admin',
+    api: { ...admin, 'GET /admin/quota': kuota({ account: null }) },
+    lalu: async (p) => {
+      await expect(p.getByText('Kuota akun tidak diketahui.')).toBeVisible()
+      await expect(p.getByText('sinta')).toBeVisible()
+    },
+  },
+  'admin, batas melebihi kuota dan pekerjaan tertahan': {
+    alamat: '/admin',
+    api: { ...admin, 'GET /admin/quota': kuota({ account: { limit: 49, used: 31 }, held: 'batas_key' }) },
+    lalu: async (p) => {
+      await expect(p.getByText('Total batas akun aktif (50) melebihi kuota (49).')).toBeVisible() // bima nonaktif, tidak dihitung
+      await expect(p.getByText('Batas belanja API key')).toBeVisible()
+    },
+  },
+  'admin, kosong': { alamat: '/admin', api: { ...admin, 'GET /admin/users': { isi: [saya] } }, lalu: (p) => expect(p.getByText('Buat akun untuk timmu')).toBeVisible() },
+  'admin, memuat': { alamat: '/admin', api: { ...masuk, 'GET /admin/users': 'gantung', 'GET /admin/quota': 'gantung' }, lalu: (p) => expect(p.getByLabel('Memuat daftar akun')).toBeVisible() },
+  'admin, gagal': { alamat: '/admin', api: { ...admin, 'GET /admin/users': galat(500, 'server', 'Server gagal memproses permintaan ini. Coba lagi.') }, lalu: (p) => expect(p.getByRole('button', { name: 'Coba lagi' })).toBeVisible() },
   'admin, menu baris terakhir': {
     alamat: '/admin',
     api: admin,

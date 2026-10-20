@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { api, pesan, type Akun } from '../api'
+import { api, pesan, type Akun, type KuotaAkun } from '../api'
 import { Dialog } from '../components/dasar/Dialog'
 import { Isian } from '../components/dasar/Isian'
 import { Konfirmasi } from '../components/dasar/Konfirmasi'
@@ -27,6 +27,11 @@ export function Admin({ saya, berubah }: { saya: Akun; berubah: () => Promise<vo
   }, [])
   useEffect(() => void muat(), [muat])
 
+  const [kuota, setKuota] = useState<KuotaAkun | null>() // null: tidak diketahui
+  useEffect(() => {
+    api<KuotaAkun>('GET', '/admin/quota').then(setKuota, () => setKuota(null))
+  }, [])
+
   const ubah = async (akun: Akun, isi: object) => {
     const r = await api<{ user: Akun; password?: string }>('PATCH', `/admin/users/${akun.id}`, isi)
     setDaftar((d) => d?.map((a) => (a.id === akun.id ? r.user : a)))
@@ -42,6 +47,7 @@ export function Admin({ saya, berubah }: { saya: Akun; berubah: () => Promise<vo
           Buat akun
         </Tombol>
       </div>
+      <Kuota kuota={kuota} daftar={daftar} />
 
       {galat ? (
         <div role="alert" className="rounded-kontrol bg-gagal-latar p-4">
@@ -115,6 +121,37 @@ export function Admin({ saya, berubah }: { saya: Akun; berubah: () => Promise<vo
         />
       )}
     </>
+  )
+}
+
+const alasanTahan = {
+  '': '',
+  batas_key: 'Batas belanja API key di OpenRouter terlalu rendah, jadi pekerjaan tim tertahan. Naikkan batasnya di OpenRouter, lalu minta timmu menekan Lanjutkan.',
+  key_ditolak: 'OpenRouter menolak API key, jadi pekerjaan tim tertahan. Ganti API key di server, lalu minta timmu menekan Lanjutkan.',
+  model_hilang: 'Model suara sedang tidak tersedia di OpenRouter, jadi pekerjaan tim tertahan. Minta timmu menekan Lanjutkan setelah modelnya kembali.',
+}
+
+/** Kuota akun OpenRouter dan peringatannya. Akun nonaktif tidak bisa memakai kuota, jadi batasnya tidak dihitung. */
+function Kuota({ kuota, daftar }: { kuota?: KuotaAkun | null; daftar?: Akun[] }) {
+  const akun = kuota?.account
+  const total = daftar?.reduce((n, a) => n + (a.disabled ? 0 : a.daily_limit), 0) ?? 0
+  const peringatan = [kuota ? alasanTahan[kuota.held] : '', akun && total > akun.limit ? `Total batas akun aktif (${total}) melebihi kuota (${akun.limit}).` : '']
+  return (
+    <div className="mb-4">
+      <p className="text-teks-2 tabular-nums">
+        {akun ? `Akun OpenRouter: ${akun.used} dari ${akun.limit} terpakai hari ini` : kuota === undefined ? 'Memeriksa kuota akun OpenRouter…' : 'Kuota akun tidak diketahui.'}
+      </p>
+      <div role="status">
+        {peringatan.filter(Boolean).map((p) => (
+          <p key={p} className="mt-2 flex gap-2 rounded-kontrol bg-tahan-latar p-3 text-tahan">
+            <svg viewBox="0 0 16 16" className="mt-0.5 size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M8 2.5 14.5 13.5h-13zM8 6.5v3M8 11.5v.01" />
+            </svg>
+            {p}
+          </p>
+        ))}
+      </div>
+    </div>
   )
 }
 

@@ -50,6 +50,10 @@ func Open(dir string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	// SQLite hanya punya satu penulis. Dengan satu koneksi, request mengantre adil di Go;
+	// tanpa ini, banyak penulis serentak kehabisan busy_timeout. Jangan memanggil s.db selagi
+	// rows atau tx masih terbuka.
+	db.SetMaxOpenConns(1)
 	s := &Store{db: db, dir: dir}
 	if err := errors.Join(s.migrate(), s.cleanFiles()); err != nil {
 		db.Close()
@@ -72,10 +76,17 @@ func (s *Store) migrate() error {
 	}
 	switch v {
 	case 0:
-		if _, err := tx.Exec(schema + "PRAGMA user_version = 1;"); err != nil {
+		if _, err := tx.Exec(schema + "PRAGMA user_version = 2;"); err != nil {
 			return fmt.Errorf("skema: %w", err)
 		}
 	case 1:
+		if _, err := tx.Exec(`ALTER TABLE takes ADD COLUMN quota_day TEXT NOT NULL DEFAULT '';
+			ALTER TABLE transcript_parts ADD COLUMN quota_day TEXT NOT NULL DEFAULT '';
+			CREATE INDEX takes_status ON takes(status);
+			PRAGMA user_version = 2;`); err != nil {
+			return fmt.Errorf("migrasi ke versi 2: %w", err)
+		}
+	case 2:
 	default:
 		return fmt.Errorf("database versi %d lebih baru daripada aplikasi ini", v)
 	}

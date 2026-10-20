@@ -14,6 +14,8 @@ import (
 	"syscall"
 	"time"
 
+	"studio-suara/internal/openrouter"
+	"studio-suara/internal/queue"
 	"studio-suara/internal/store"
 	"studio-suara/internal/web"
 	ui "studio-suara/web"
@@ -22,6 +24,9 @@ import (
 const usage = `Pemakaian:
   studio [flag]                       menjalankan server
   studio [flag] admin create <nama>   membuat akun admin
+
+Environment:
+  OPENROUTER_API_KEY   key OpenRouter untuk membuat audio
 
 Flag:
 `
@@ -69,13 +74,26 @@ func run() error {
 		return nil
 	}
 
-	h, err := web.New(web.Config{Store: st, UI: ui.Dist(), SecureCookies: *cert != "" || *proxy, BehindProxy: *proxy})
+	apiKey := os.Getenv("OPENROUTER_API_KEY")
+	if apiKey == "" {
+		log.Print("OPENROUTER_API_KEY belum diisi; akun bisa dikelola, tetapi audio tidak bisa dibuat")
+	}
+	client := openrouter.New(apiKey)
+	h, err := web.New(web.Config{Store: st, OpenRouter: client, UI: ui.Dist(), SecureCookies: *cert != "" || *proxy, BehindProxy: *proxy})
 	if err != nil {
 		return err
 	}
 	srv := &http.Server{Addr: *addr, Handler: h, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
+	worker := make(chan struct{})
+	go func() {
+		defer close(worker)
+		queue.New(st, client).Run(ctx)
+	}()
+	defer func() { // sebelum st.Close
+		stop()
+		<-worker
+	}()
 	done := make(chan error, 1)
 	go func() {
 		if *cert != "" {

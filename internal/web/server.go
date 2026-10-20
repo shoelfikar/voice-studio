@@ -11,11 +11,13 @@ import (
 	"path"
 	"strings"
 
+	"studio-suara/internal/openrouter"
 	"studio-suara/internal/store"
 )
 
 type Config struct {
 	Store         *store.Store
+	OpenRouter    *openrouter.Client
 	UI            fs.FS // isi web/dist
 	SecureCookies bool
 	BehindProxy   bool // percaya X-Forwarded-For
@@ -43,6 +45,7 @@ func New(c Config) (http.Handler, error) {
 	mux.HandleFunc("POST /api/admin/users", s.admin(s.createUser))
 	mux.HandleFunc("PATCH /api/admin/users/{id}", s.admin(s.updateUser))
 	mux.HandleFunc("DELETE /api/admin/users/{id}", s.admin(s.deleteUser))
+	mux.HandleFunc("GET /api/admin/quota", s.admin(s.accountQuota))
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { fail(w, 404, "tidak_ada", "Alamat ini tidak ada.") })
 	mux.HandleFunc("/", s.ui)
 	return headers(http.NewCrossOriginProtection().Handler(mux)), nil

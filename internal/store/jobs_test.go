@@ -20,7 +20,7 @@ func naskah(t *testing.T, s *Store, name string, limit, n int) (user int64, ids 
 		err = s.SetDailyLimit(u.ID, limit)
 	}
 	if err == nil {
-		_, err = s.db.Exec("INSERT INTO scripts (id, user_id, title, mode, body, updated_at) VALUES (?, ?, '', 'narasi', '', '')", name, u.ID)
+		_, err = s.db.Exec("INSERT INTO scripts (id, user_id, title, mode, body, updated_at) VALUES (?, ?, '', 'narasi', '\"\"', '')", name, u.ID)
 	}
 	for i := range n {
 		id := fmt.Sprintf("%s-%d", name, i)
@@ -66,7 +66,7 @@ func TestKuotaSerentak(t *testing.T) {
 	var wg sync.WaitGroup
 	for _, id := range ids {
 		wg.Go(func() {
-			switch err := s.Enqueue(user, []string{id}); {
+			switch err := s.Enqueue(user, "raka", []string{id}); {
 			case err == nil:
 				ok.Add(1)
 			case errors.Is(err, ErrQuota):
@@ -92,14 +92,14 @@ func TestPesanSemuaAtauTidak(t *testing.T) {
 		user int64
 		ids  []string
 		want error
-	}{{raka, ids, ErrQuota}, {sinta, ids[:1], ErrNotFound}, {raka, []string{ids[0], "sinta-0"}, ErrNotFound}} {
-		if err := s.Enqueue(x.user, x.ids); !errors.Is(err, x.want) {
+	}{{raka, ids, ErrQuota}, {sinta, ids[:1], ErrStale}, {raka, []string{ids[0], "sinta-0"}, ErrStale}, {raka, []string{ids[0], ids[0]}, ErrStale}} {
+		if err := s.Enqueue(x.user, "raka", x.ids); !errors.Is(err, x.want) {
 			t.Errorf("%v: %v, ingin %v", x.ids, err, x.want)
 		}
 	}
 	used(t, s, raka, 0)
 	count(t, s, "antre", 0)
-	if err := s.Enqueue(raka, ids[:5]); err != nil {
+	if err := s.Enqueue(raka, "raka", ids[:5]); err != nil {
 		t.Fatal(err)
 	}
 	used(t, s, raka, 5)
@@ -108,7 +108,7 @@ func TestPesanSemuaAtauTidak(t *testing.T) {
 func TestGagalMengembalikanJatah(t *testing.T) {
 	s := open(t, t.TempDir())
 	user, ids := naskah(t, s, "raka", 5, 2)
-	if err := s.Enqueue(user, ids); err != nil {
+	if err := s.Enqueue(user, "raka", ids); err != nil {
 		t.Fatal(err)
 	}
 	a, b := claim(t, s), claim(t, s)
@@ -133,7 +133,7 @@ func TestLanjutkanHanyaSisa(t *testing.T) {
 	s := open(t, dir)
 	user, ids := naskah(t, s, "raka", 5, 4)
 	lain, idLain := naskah(t, s, "sinta", 5, 1)
-	if err := errors.Join(s.Enqueue(user, ids), s.Enqueue(lain, idLain)); err != nil {
+	if err := errors.Join(s.Enqueue(user, "raka", ids), s.Enqueue(lain, "sinta", idLain)); err != nil {
 		t.Fatal(err)
 	}
 	done, failed, held := claim(t, s), claim(t, s), claim(t, s)
@@ -148,48 +148,52 @@ func TestLanjutkanHanyaSisa(t *testing.T) {
 	used(t, s, user, 1)
 	used(t, s, lain, 0)
 
-	if _, err := s.Resume(lain, "raka"); !errors.Is(err, ErrNotFound) {
-		t.Errorf("naskah orang lain: %v", err)
+	sisa := func() (ids []string) {
+		t.Helper()
+		x, err := s.Script(user, "raka")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, g := range x.Segments {
+			if g.Status != "selesai" {
+				ids = append(ids, g.ID)
+			}
+		}
+		return ids
 	}
 	if err := s.SetDailyLimit(user, 3); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Resume(user, "raka"); !errors.Is(err, ErrQuota) { // butuh 3, sisa 2
+	if err := s.Enqueue(user, "raka", sisa()); !errors.Is(err, ErrQuota) { // butuh 3, sisa 2
 		t.Errorf("jatah kurang: %v", err)
 	}
 	count(t, s, "antre", 0)
 	if err := s.SetDailyLimit(user, 4); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := s.Resume(user, "raka"); n != 3 || err != nil {
-		t.Fatalf("dilanjutkan %d (%v), ingin 3", n, err)
+	if x := sisa(); len(x) != 3 {
+		t.Errorf("sisa %v", x)
+	}
+	if err := s.Enqueue(user, "raka", sisa()); err != nil {
+		t.Fatal(err)
 	}
 	used(t, s, user, 4)
 	count(t, s, "selesai", 1)
+	count(t, s, "antre", 3) // versi yang gagal dan tertahan dipakai lagi
+	count(t, s, "gagal", 0)
 	count(t, s, "tertahan", 1)
 	var selected string
 	s.db.QueryRow("SELECT selected_take_id FROM segments WHERE id = 'raka-0'").Scan(&selected)
 	if b, err := os.ReadFile(filepath.Join(dir, "takes", selected+".wav")); selected != done.ID || string(b) != "wav" {
 		t.Errorf("versi terpilih %q, berkas %q (%v)", selected, b, err)
 	}
-
 	for range 3 {
 		if err := s.Finish(claim(t, s).ID, nil, 1, 0, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := s.Resume(user, "raka"); !errors.Is(err, ErrNotFound) {
-		t.Errorf("tidak ada sisa: %v", err)
-	}
-	// Versi lama yang tertahan tidak ikut dilanjutkan setelah versi barunya selesai.
-	if err := s.Enqueue(lain, idLain); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Finish(claim(t, s).ID, nil, 1, 0, nil); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.Resume(lain, "sinta"); !errors.Is(err, ErrNotFound) {
-		t.Errorf("versi lama ikut dilanjutkan: %v", err)
+	if x := sisa(); len(x) != 0 {
+		t.Errorf("semua sudah jadi, tetapi sisanya %v", x)
 	}
 }
 
@@ -197,7 +201,7 @@ func TestRestartTidakMengulang(t *testing.T) {
 	dir := t.TempDir()
 	s := open(t, dir)
 	user, ids := naskah(t, s, "raka", 5, 2)
-	if err := s.Enqueue(user, ids); err != nil {
+	if err := s.Enqueue(user, "raka", ids); err != nil {
 		t.Fatal(err)
 	}
 	first := claim(t, s)
@@ -221,12 +225,12 @@ func TestJatahPindahHari(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		s := open(t, t.TempDir())
 		user, ids := naskah(t, s, "raka", 3, 4)
-		if err := s.Enqueue(user, ids[:3]); err != nil {
+		if err := s.Enqueue(user, "raka", ids[:3]); err != nil {
 			t.Fatal(err)
 		}
 		time.Sleep(24 * time.Hour)
 		used(t, s, user, 0)
-		if err := s.Enqueue(user, ids[3:]); err != nil {
+		if err := s.Enqueue(user, "raka", ids[3:]); err != nil {
 			t.Fatal(err)
 		}
 		claim(t, s)
@@ -244,6 +248,31 @@ func TestJatahPindahHari(t *testing.T) {
 			t.Fatal(err)
 		}
 		used(t, s, user, 2)
+
+		// Alasan "kuota habis" hanya berlaku sampai kuotanya direset.
+		if err := s.Hold(j.ID, HeldAccount); err != nil {
+			t.Fatal(err)
+		}
+		alasan := func() string {
+			x, err := s.Script(user, "raka")
+			if err != nil {
+				t.Fatal(err)
+			}
+			return x.Segments[1].Status + "/" + x.Segments[1].Error
+		}
+		if err := s.Enqueue(user, "raka", ids[1:2]); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Hold(claim(t, s).ID, HeldAccount); err != nil {
+			t.Fatal(err)
+		}
+		if a := alasan(); a != "tertahan/kuota_akun" {
+			t.Error(a)
+		}
+		time.Sleep(24 * time.Hour)
+		if a := alasan(); a != "tertahan/" {
+			t.Error(a)
+		}
 	})
 }
 
@@ -251,7 +280,7 @@ func TestHapusSaatDibuat(t *testing.T) {
 	dir := t.TempDir()
 	s := open(t, dir)
 	user, ids := naskah(t, s, "raka", 5, 1)
-	if err := s.Enqueue(user, ids); err != nil {
+	if err := s.Enqueue(user, "raka", ids); err != nil {
 		t.Fatal(err)
 	}
 	j := claim(t, s)
@@ -270,12 +299,12 @@ func TestMigrasiVersi1(t *testing.T) {
 	dir := t.TempDir()
 	s := open(t, dir)
 	user, ids := naskah(t, s, "raka", 5, 1)
-	if _, err := s.db.Exec(`DROP INDEX takes_status; ALTER TABLE takes DROP COLUMN quota_day; ALTER TABLE transcript_parts DROP COLUMN quota_day; PRAGMA user_version = 1`); err != nil {
+	if _, err := s.db.Exec(`DROP INDEX takes_segment; DROP INDEX segments_script; DROP INDEX takes_status; ALTER TABLE takes DROP COLUMN quota_day; ALTER TABLE transcript_parts DROP COLUMN quota_day; PRAGMA user_version = 1`); err != nil {
 		t.Fatal(err)
 	}
 	s.Close()
 	s = open(t, dir)
-	if err := s.Enqueue(user, ids); err != nil {
+	if err := s.Enqueue(user, "raka", ids); err != nil {
 		t.Fatal(err)
 	}
 	used(t, s, user, 1)

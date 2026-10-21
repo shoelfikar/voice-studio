@@ -72,7 +72,7 @@ func start(t *testing.T, n int, answer func(ctx context.Context, i int) (*http.R
 		ids = append(ids, fmt.Sprint(i))
 		e.exec("INSERT INTO segments (id, script_id, position, text) VALUES (?, 's', ?, 'Halo')", ids[i], i)
 	}
-	if err := e.st.Enqueue(u.ID, ids); err != nil {
+	if err := e.st.Enqueue(u.ID, "s", ids); err != nil {
 		t.Fatal(err)
 	}
 	begin := time.Now()
@@ -191,7 +191,7 @@ func TestBangunSaatAdaPekerjaan(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		e := start(t, 1, func(context.Context, int) (*http.Response, error) { return ok() })
 		time.Sleep(time.Hour)
-		if err := e.st.Enqueue(e.user, []string{"0"}); err != nil {
+		if err := e.st.Enqueue(e.user, "s", []string{"0"}); err != nil {
 			t.Fatal(err)
 		}
 		e.q.Wake()

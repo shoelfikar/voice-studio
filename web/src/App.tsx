@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, Galat, pesan, type Akun } from './api'
+import { api, Galat, pesan, sisaJatah, type Akun } from './api'
 import { Kerangka } from './components/Kerangka'
 import { Tombol } from './components/dasar/Tombol'
 import { Admin } from './pages/Admin'
@@ -21,7 +21,8 @@ export function App() {
       const kode = e instanceof Galat ? e.kode : ''
       if (kode === 'belum_masuk') setSesi({ jenis: 'keluar' })
       else if (kode === 'wajib_ganti_password') setSesi({ jenis: 'wajib-ganti' })
-      else setSesi({ jenis: 'gagal', pesan: pesan(e) })
+      // Gangguan sesaat tidak boleh menutup halaman yang sedang dipakai.
+      else setSesi((s) => (s.jenis === 'masuk' ? s : { jenis: 'gagal', pesan: pesan(e) }))
     }
   }, [])
 
@@ -53,9 +54,10 @@ export function App() {
     case 'masuk': {
       const { akun } = sesi
       if (alamat === '/password') return <GantiPassword selesai={muat} />
+      const admin = alamat === '/admin' && akun.is_admin
       return (
-        <Kerangka akun={akun} keluar={() => setSesi({ jenis: 'keluar' })}>
-          {alamat === '/admin' && akun.is_admin ? <Admin saya={akun} berubah={muat} /> : <Studio />}
+        <Kerangka akun={akun} penuh={!admin} keluar={() => setSesi({ jenis: 'keluar' })}>
+          {admin ? <Admin saya={akun} berubah={muat} /> : <Studio akun={akun.id} sisa={sisaJatah(akun)} berubah={muat} />}
         </Kerangka>
       )
     }

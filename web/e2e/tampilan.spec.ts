@@ -1,30 +1,16 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import type { Akun, KuotaAkun } from '../src/api'
+import type { KuotaAkun } from '../src/api'
+import { contoh } from '../src/naskah'
+import { akun, bagian, galat, masuk, naskah, saya, studio, tiru, type Jawab } from './tiru'
 
 // Setiap fase menambahkan layar dan state-nya ke daftar ini.
 
-const akun = (id: number, username: string, isi: Partial<Akun> = {}): Akun => ({ id, username, is_admin: false, must_change_password: false, daily_limit: 20, disabled: false, used: 0, ...isi })
-const saya = akun(1, 'raka', { is_admin: true, used: 11 })
 const tim = [saya, akun(2, 'sinta', { daily_limit: 10, used: 10 }), akun(3, 'bima', { disabled: true }), akun(4, 'nama.yang-sangat_panjang.sekali0')]
-
-type Jawab = { status?: number; isi?: unknown }
-const galat = (status: number, code: string, message: string): Jawab => ({ status, isi: { error: { code, message } } })
-
-/** Menjawab "METODE /jalur" dengan data tiruan. Request lain gagal supaya tidak ada yang terlewat. */
-async function tiru(page: Page, jawaban: Record<string, Jawab | 'gantung'>) {
-  await page.route('**/api/**', (route) => {
-    const r = route.request()
-    const j = jawaban[`${r.method()} ${new URL(r.url()).pathname.replace('/api', '')}`]
-    if (j === 'gantung') return
-    if (!j) return route.abort()
-    return route.fulfill({ status: j.status ?? 200, json: j.isi })
-  })
-}
 
 async function periksa(page: Page) {
   // Warna yang sedang bertransisi bukan warna akhir.
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)))
+  await page.evaluate(() => Promise.allSettled(document.getAnimations().map((a) => a.finished)))
   const { violations } = await new AxeBuilder({ page }).analyze()
   expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target + ' ' + n.failureSummary).join('; ')}`)).toEqual([])
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
@@ -39,9 +25,12 @@ async function periksa(page: Page) {
   }
 }
 
-const masuk = { 'GET /me': { isi: saya } }
 const kuota = (isi: Partial<KuotaAkun> = {}): Jawab => ({ isi: { account: { limit: 1000, used: 31 }, held: '', ...isi } })
 const admin = { ...masuk, 'GET /admin/users': { isi: tim }, 'GET /admin/quota': kuota() }
+
+const sebagian = naskah([bagian('selesai'), bagian('gagal'), bagian('dibuat'), bagian('antre'), bagian('belum'), bagian('belum'), bagian('berubah')])
+const semua = naskah([...sebagian.segments, ...Array.from({ length: 20 }, () => bagian('selesai'))])
+const tertahan = naskah([bagian('selesai'), bagian('gagal'), bagian('tertahan'), bagian('tertahan')])
 
 const layar: Record<string, { alamat?: string; api: Record<string, Jawab | 'gantung'>; lalu: (p: Page) => Promise<void> }> = {
   masuk: { api: { 'GET /me': galat(401, 'belum_masuk', '') }, lalu: (p) => expect(p.getByRole('heading', { name: 'Masuk' })).toBeVisible() },
@@ -75,9 +64,69 @@ const layar: Record<string, { alamat?: string; api: Record<string, Jawab | 'gant
     },
   },
   'ganti password': { alamat: '/password', api: masuk, lalu: (p) => expect(p.getByLabel('Password sekarang')).toBeVisible() },
-  studio: { api: masuk, lalu: (p) => expect(p.getByRole('heading', { name: 'Studio' })).toBeVisible() },
+  studio: { api: studio(sebagian), lalu: (p) => expect(p.getByRole('button', { name: 'Buat audio (4 request)' })).toBeEnabled() },
+  'studio, naskah contoh': {
+    api: { ...masuk, 'GET /scripts': { isi: [] }, 'POST /scripts': { isi: naskah([bagian('belum', contoh)], { body: contoh }) } },
+    lalu: async (p) => {
+      await expect(p.getByRole('button', { name: 'Mulai dari kosong' })).toBeVisible()
+      await expect(p.getByRole('button', { name: 'Buat audio (1 request)' })).toBeEnabled()
+    },
+  },
+  'studio, memuat': { api: { ...masuk, 'GET /scripts': 'gantung' }, lalu: (p) => expect(p.getByText('Memuat naskah…')).toBeVisible() },
+  'studio, tidak bisa dimuat': { api: { ...masuk, 'GET /scripts': galat(500, 'server', 'Server gagal memproses permintaan ini. Coba lagi.') }, lalu: (p) => expect(p.getByRole('button', { name: 'Coba lagi' })).toBeVisible() },
+  'studio, mengetik': {
+    api: studio(sebagian),
+    lalu: async (p) => {
+      await p.getByLabel('Isi naskah').focus()
+      await expect(p.getByRole('button', { name: 'whisper' })).toBeVisible()
+    },
+  },
+  'studio, emosi': {
+    api: studio(sebagian),
+    lalu: async (p) => {
+      await p.getByLabel('Isi naskah').focus()
+      await p.getByRole('button', { name: 'Emosi' }).click()
+      await expect(p.getByLabel('Arahan sendiri')).toBeInViewport({ ratio: 1 })
+    },
+  },
+  'studio, daftar bagian': {
+    api: studio(semua),
+    lalu: async (p) => {
+      await p.getByRole('button', { name: '1 gagal' }).click()
+      await expect(p.getByText('Fish Audio gagal membuat bagian ini.')).toBeInViewport({ ratio: 1 })
+      await expect(p.getByText('Teks berubah')).toBeVisible()
+    },
+  },
+  'studio, kuota habis di tengah': {
+    api: { ...studio(tertahan), 'GET /me': { isi: { ...saya, used: 20 } } },
+    lalu: async (p) => {
+      await expect(p.getByText(/^Jatahmu hari ini habis\. Kamu bisa lanjut pukul \d\d\.00\./)).toBeVisible()
+      await expect(p.getByRole('button', { name: 'Lanjutkan (3 request)' })).toBeDisabled()
+    },
+  },
+  'studio, tag salah': {
+    api: studio(naskah([bagian('belum', 'Halo <slow>dunia')], { problems: [{ code: 'belum_ditutup', tag: 'slow', part: 0, start: 5, end: 11 }] })),
+    lalu: async (p) => {
+      await expect(p.getByText('Tag <slow> di bagian 1 belum ditutup. Tambahkan </slow>.')).toBeVisible()
+      await expect(p.getByRole('button', { name: /^Buat audio/ })).toBeDisabled()
+    },
+  },
+  'studio, jatah kurang': {
+    api: { ...studio(sebagian), 'GET /me': { isi: { ...saya, used: 17 } } },
+    lalu: async (p) => {
+      await p.getByRole('button', { name: 'Buat audio (4 request)' }).click()
+      await expect(p.getByText('Butuh 4 request, sisa jatahmu 3. Buat 3 bagian pertama dulu?')).toBeVisible()
+    },
+  },
+  'studio, pilih naskah': {
+    api: { ...studio(sebagian), 'GET /scripts': { isi: [{ id: 'n', title: 'Mercusuar' }, { id: 'm', title: 'Judul naskah yang sangat panjang sampai tidak muat di menu ponsel' }] } },
+    lalu: async (p) => {
+      await p.getByRole('button', { name: /^Naskah:/ }).click()
+      await expect(p.getByRole('button', { name: /^Judul naskah/ })).toBeInViewport({ ratio: 1 })
+    },
+  },
   'menu akun': {
-    api: masuk,
+    api: studio(sebagian),
     lalu: async (p) => {
       await p.getByRole('button', { name: /^(Menu|Akun raka)$/ }).click()
       await expect(p.getByRole('button', { name: 'Keluar' })).toBeInViewport({ ratio: 1 })

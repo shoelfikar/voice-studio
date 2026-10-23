@@ -8,6 +8,8 @@ export type Akun = {
   used: number
 }
 
+export const sisaJatah = (a: Akun) => Math.max(0, a.daily_limit - a.used)
+
 /** Kuota harian seluruh akun OpenRouter. held adalah alasan penahanan yang hanya bisa diselesaikan admin. */
 export type KuotaAkun = { account: { limit: number; used: number } | null; held: '' | 'batas_key' | 'key_ditolak' | 'model_hilang' }
 

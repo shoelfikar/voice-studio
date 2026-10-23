@@ -1,0 +1,108 @@
+export type StatusBagian = 'belum' | 'berubah' | 'antre' | 'dibuat' | 'selesai' | 'gagal' | 'tertahan'
+export type Bagian = { id: string; text: string; status: StatusBagian; error: string; audio: string; duration_ms: number }
+/** start dan end adalah posisi di naskah; part dihitung mulai 0. */
+export type Masalah = { code: 'belum_ditutup' | 'tanpa_pembuka' | 'token_terlarang' | 'tanpa_kata'; tag: string; part: number; start: number; end: number }
+export type Naskah = { id: string; title: string; body: string; speed: number; segments: Bagian[]; problems: Masalah[] }
+
+export const daftarTag = ['whisper', 'emphasis', 'soft', 'slow', 'fast', 'stress', 'forceful'] as const
+export const daftarEmosi = ['ceria', 'sedih', 'marah', 'berbisik', 'tenang', 'cemas', 'terkejut', 'tertawa']
+
+export const contoh =
+  '[ceria] Selamat pagi, semuanya. Hari ini kita membuka sebuah cerita lama dari pesisir utara. <slow>Lampu mercusuar berputar pelan,</slow> seolah menghitung siapa yang masih menunggu.'
+
+// Harus sama dengan tagRE dan cueRE di internal/script/split.go.
+const penanda = new RegExp(`</?(?:${daftarTag.join('|')})>|\\[[^\\[\\]\\n]{1,200}\\]`, 'gu')
+
+export const tanpaTag = (teks: string) => teks.replace(penanda, '').replace(/\s+/g, ' ').trim()
+
+export type Potongan = { teks: string; tag: boolean; salah: boolean }
+
+/** Memecah naskah untuk lapisan sorotan. Gabungan semua potongan selalu sama dengan naskahnya. */
+export function sorotan(teks: string, masalah: Pick<Masalah, 'start' | 'end'>[]): Potongan[] {
+  const tag = [...teks.matchAll(penanda)].map((m) => ({ start: m.index, end: m.index + m[0].length }))
+  const batas = [...new Set([0, teks.length, ...[...tag, ...masalah].flatMap((r) => [r.start, r.end])])].filter((b) => b <= teks.length).sort((a, b) => a - b)
+  let t = 0
+  return batas.slice(1).map((sampai, i) => {
+    const dari = batas[i]
+    while (tag[t] && tag[t].end <= dari) t++
+    return { teks: teks.slice(dari, sampai), tag: !!tag[t] && tag[t].start <= dari, salah: masalah.some((m) => m.start <= dari && m.end >= sampai) }
+  })
+}
+
+/** Mengganti teks dari..sampai, lalu memilih pilih[0]..pilih[1]. */
+export type Suntingan = { dari: number; sampai: number; ganti: string; pilih: [number, number] }
+
+/** Tanpa teks terpilih, tag dibuka-tutup dan kursor ditaruh di tengahnya. Spasi di tepi pilihan tidak ikut dibungkus. */
+export function bungkus(teks: string, awal: number, akhir: number, tag: string): Suntingan {
+  while (awal < akhir && /\s/.test(teks[awal])) awal++
+  while (akhir > awal && /\s/.test(teks[akhir - 1])) akhir--
+  const buka = `<${tag}>`
+  return { dari: awal, sampai: akhir, ganti: `${buka}${teks.slice(awal, akhir)}</${tag}>`, pilih: [awal + buka.length, akhir + buka.length] }
+}
+
+/** Menyisipkan [arahan] sebelum pilihan, terpisah satu spasi dari kata di kanan dan kirinya. */
+export function sisip(teks: string, awal: number, arahan: string): Suntingan {
+  const depan = awal > 0 && !/\s/.test(teks[awal - 1]) ? ' ' : ''
+  const belakang = /\s/.test(teks[awal] ?? '') ? '' : ' '
+  const ganti = `${depan}[${arahan}]${belakang}`
+  return { dari: awal, sampai: awal, ganti, pilih: [awal + ganti.length, awal + ganti.length] }
+}
+
+/** Menerapkan suntingan lewat execCommand, satu-satunya cara yang menjaga riwayat undo bawaan browser. */
+export function terapkan(area: HTMLTextAreaElement, s: Suntingan) {
+  area.focus()
+  area.setSelectionRange(s.dari, s.sampai)
+  if (!document.execCommand(s.ganti ? 'insertText' : 'delete', false, s.ganti)) {
+    area.setRangeText(s.ganti)
+    area.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+  area.setSelectionRange(...s.pilih)
+}
+
+export const aktif = (b: Bagian) => b.status === 'antre' || b.status === 'dibuat'
+/** Bagian yang dikerjakan tombol utama; satu bagian memakai satu request. */
+export const perluDibuat = (n: Naskah) => n.segments.filter((b) => b.status !== 'selesai' && !aktif(b))
+
+/** Jam reset kuota berikutnya (00.00 UTC) di zona waktu browser. */
+export function jamReset(kini = new Date()) {
+  const besok = new Date(Date.UTC(kini.getUTCFullYear(), kini.getUTCMonth(), kini.getUTCDate() + 1))
+  return besok.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+}
+
+export function teksMasalah({ code, tag, part }: Masalah) {
+  const n = part + 1
+  switch (code) {
+    case 'belum_ditutup':
+      return `Tag <${tag}> di bagian ${n} belum ditutup. Tambahkan </${tag}>.`
+    case 'tanpa_pembuka':
+      return `Tag </${tag}> di bagian ${n} tidak punya pembuka. Hapus, atau tambahkan <${tag}>.`
+    case 'token_terlarang':
+      return `<|…|> tidak bisa dipakai. Hapus dari bagian ${n}.`
+    case 'tanpa_kata':
+      return `Bagian ${n} tidak punya kata untuk dibacakan.`
+  }
+}
+
+export const teksGagal: Record<string, string> = {
+  layanan: 'Fish Audio gagal membuat bagian ini.',
+  tanpa_jawaban: 'Tidak ada jawaban setelah 2 menit.',
+  tak_terhubung: 'Server tidak bisa menghubungi OpenRouter.',
+  aplikasi_berhenti: 'Aplikasi berhenti saat bagian ini dibuat.',
+}
+
+const tersimpan = 'Bagian yang sudah jadi tetap tersimpan.'
+export function teksTahan(kode: string, sisa: number) {
+  if (sisa === 0) return `Jatahmu hari ini habis. Kamu bisa lanjut pukul ${jamReset()}. ${tersimpan}`
+  switch (kode) {
+    case 'kuota_akun':
+      return `Kuota tim hari ini habis. Bisa lanjut pukul ${jamReset()}. ${tersimpan}`
+    case 'batas_key':
+      return `Batas belanja API key di OpenRouter terlalu rendah. Hubungi admin. ${tersimpan}`
+    case 'key_ditolak':
+      return 'OpenRouter menolak API key. Hubungi admin.'
+    case 'model_hilang':
+      return 'Model suara sedang tidak tersedia di OpenRouter. Hubungi admin.'
+    default:
+      return 'Jatah sudah tersedia lagi. Tekan Lanjutkan untuk menyelesaikan sisanya.'
+  }
+}

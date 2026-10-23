@@ -43,7 +43,7 @@ func newApp(t *testing.T, edit ...func(*Config)) *app {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Close() })
-	c := Config{Store: s, OpenRouter: openrouter.New(""), UI: ui.Dist()}
+	c := Config{Store: s, OpenRouter: openrouter.New(""), Wake: func() {}, UI: ui.Dist()}
 	for _, f := range edit {
 		f(&c)
 	}

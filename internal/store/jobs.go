@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"studio-suara/internal/script"
 )
 
 // Kode alasan di takes.error. Teks untuk pengguna dibuat di antarmuka.
@@ -22,6 +24,11 @@ const (
 	FailedUnreachable = "tak_terhubung"     // request tidak pernah terkirim
 	FailedNoAnswer    = "tanpa_jawaban"     // terkirim, tetapi tidak dijawab sampai batas waktu
 	FailedStopped     = "aplikasi_berhenti" // server mati saat request berjalan
+)
+
+var (
+	ErrStale   = errors.New("bagian sudah tidak ada atau sedang dibuat")
+	ErrInvalid = errors.New("bagian memuat kesalahan")
 )
 
 // Job adalah satu versi audio yang sedang dikerjakan.
@@ -44,38 +51,39 @@ func (s *Store) tx(f func(*sql.Tx) error) error {
 	return tx.Commit()
 }
 
-// Enqueue memesan jatah lalu mengantrekan satu versi baru untuk tiap bagian. Bila jatahnya
-// kurang atau ada bagian yang bukan milik userID, tidak ada yang berubah.
-func (s *Store) Enqueue(userID int64, segmentIDs []string) error {
+// Enqueue memesan jatah lalu mengantrekan bagian-bagian satu naskah, atau tidak sama sekali.
+// Versi yang gagal atau tertahan dipakai lagi; bagian lain mendapat versi baru.
+func (s *Store) Enqueue(userID int64, scriptID string, segmentIDs []string) error {
 	return s.tx(func(tx *sql.Tx) error {
 		for _, id := range segmentIDs {
-			r, err := tx.Exec(`INSERT INTO takes (id, segment_id, text, voice_id, voice_name, speed, status, quota_day, created_at)
+			var text, take, status string
+			err := tx.QueryRow(`SELECT g.text, COALESCE(n.id, ''), COALESCE(n.status, '')
+				FROM segments g JOIN scripts s ON s.id = g.script_id
+				LEFT JOIN takes n ON n.rowid = (SELECT max(rowid) FROM takes WHERE segment_id = g.id)
+				WHERE g.id = ? AND g.position >= 0 AND s.id = ? AND s.user_id = ?`, id, scriptID, userID).Scan(&text, &take, &status)
+			if errors.Is(err, sql.ErrNoRows) || status == "antre" || status == "dibuat" {
+				return ErrStale
+			}
+			if err != nil {
+				return err
+			}
+			if len(script.Check(text, []script.Part{{Text: text, End: len(text)}})) > 0 {
+				return ErrInvalid
+			}
+			if status != "gagal" && status != "tertahan" {
+				take = rand.Text()
+			}
+			if _, err := tx.Exec(`INSERT INTO takes (id, segment_id, text, voice_id, voice_name, speed, status, quota_day, created_at)
 				SELECT ?, g.id, g.text, g.voice_id, COALESCE(v.name, 'Suara bawaan'), s.speed, 'antre', ?, ?
-				FROM segments g JOIN scripts s ON s.id = g.script_id LEFT JOIN voices v ON v.id = g.voice_id
-				WHERE g.id = ? AND s.user_id = ?`, rand.Text(), today(), stamp(time.Now()), id, userID)
-			if err := oneRow(r, err); err != nil {
+				FROM segments g JOIN scripts s ON s.id = g.script_id LEFT JOIN voices v ON v.id = g.voice_id WHERE g.id = ?
+				ON CONFLICT (id) DO UPDATE SET text = excluded.text, voice_id = excluded.voice_id, voice_name = excluded.voice_name,
+					speed = excluded.speed, status = 'antre', error = '', quota_day = excluded.quota_day, created_at = excluded.created_at`,
+				take, today(), stamp(time.Now()), id); err != nil {
 				return err
 			}
 		}
 		return reserve(tx, userID, len(segmentIDs))
 	})
-}
-
-// Resume mengantrekan lagi bagian naskah yang versi terbarunya gagal atau tertahan.
-func (s *Store) Resume(userID int64, scriptID string) (n int, err error) {
-	err = s.tx(func(tx *sql.Tx) error {
-		r, err := tx.Exec(`UPDATE takes SET status = 'antre', error = '', quota_day = ?
-			WHERE status IN ('gagal', 'tertahan') AND rowid IN (
-				SELECT max(t.rowid) FROM takes t JOIN segments g ON g.id = t.segment_id JOIN scripts s ON s.id = g.script_id
-				WHERE s.id = ? AND s.user_id = ? GROUP BY t.segment_id)`, today(), scriptID, userID)
-		if err := oneRow(r, err); err != nil {
-			return err
-		}
-		changed, _ := r.RowsAffected()
-		n = int(changed)
-		return reserve(tx, userID, n)
-	})
-	return n, err
 }
 
 // Recover menandai gagal pekerjaan yang terputus saat server mati. Request-nya mungkin sudah

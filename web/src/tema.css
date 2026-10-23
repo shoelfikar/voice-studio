@@ -22,9 +22,13 @@
   --radius-panel: 0.75rem;
 
   --container-form: 22.5rem;
+  --container-naskah: 45rem;
   --container-halaman: 60rem;
   --tracking-nama: -0.02em;
   --shadow-mengapung: 0 4px 16px rgb(0 0 0 / 0.18);
+
+  --animate-nyala: nyala 600ms var(--ease-keluar);
+  @keyframes nyala { from { background-color: var(--color-aksen-lembut); } }
 
   --ease-keluar: cubic-bezier(0.2, 0, 0, 1);
 
@@ -75,7 +79,7 @@
 }
 
 @layer base {
-  :root { color-scheme: light dark; }
+  :root { color-scheme: light dark; --atas: 0px; --tinggi: 100dvh; }
   body { @apply bg-latar text-teks text-dasar font-sans; }
   button, a { @apply cursor-pointer transition-colors duration-100; }
   dialog, [popover] { @apply text-teks; }
@@ -88,6 +92,39 @@
   @apply lebar:mb-auto lebar:max-w-md lebar:rounded-panel lebar:p-6;
   &::backdrop { background: rgb(0 0 0 / 0.5); }
   @starting-style { transform: translateY(2rem); }
+}
+
+/* Ponsel: naskah di atas, bilah di bawah. Laptop: daftar bagian selalu tampil di kolom kiri. */
+@utility kisi-studio {
+  display: grid;
+  height: 100%;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto auto auto auto;
+  grid-template-areas: "kontrol kontrol" "editor editor" "palet palet" "daftar daftar" "pesan pesan" "ringkasan aksi";
+  @variant lebar {
+    grid-template-columns: 20rem minmax(0, 1fr) auto;
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+    grid-template-areas: "ringkasan kontrol aksi" "daftar palet palet" "daftar pesan pesan" "daftar editor editor";
+  }
+}
+
+/* Textarea dan lapisan sorotan memakai ukuran yang sama persis, termasuk ruang untuk scrollbar. */
+@utility lapis-naskah {
+  @apply absolute inset-0 m-0 block h-full w-full overflow-x-hidden overflow-y-scroll border-0 p-4 text-naskah;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: normal;
+  tab-size: 4;
+}
+
+/* Panel bawah di ponsel: 60% layar, di atas bilah. */
+@utility panel-bagian {
+  @variant max-lebar {
+    height: calc(var(--tinggi) * 0.6);
+    border-top: 1px solid var(--color-garis);
+    transition: transform 200ms var(--ease-keluar);
+    @starting-style { transform: translateY(2rem); }
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

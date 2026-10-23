@@ -79,7 +79,8 @@ func run() error {
 		log.Print("OPENROUTER_API_KEY belum diisi; akun bisa dikelola, tetapi audio tidak bisa dibuat")
 	}
 	client := openrouter.New(apiKey)
-	h, err := web.New(web.Config{Store: st, OpenRouter: client, UI: ui.Dist(), SecureCookies: *cert != "" || *proxy, BehindProxy: *proxy})
+	q := queue.New(st, client)
+	h, err := web.New(web.Config{Store: st, OpenRouter: client, Wake: q.Wake, UI: ui.Dist(), SecureCookies: *cert != "" || *proxy, BehindProxy: *proxy})
 	if err != nil {
 		return err
 	}
@@ -88,7 +89,7 @@ func run() error {
 	worker := make(chan struct{})
 	go func() {
 		defer close(worker)
-		queue.New(st, client).Run(ctx)
+		q.Run(ctx)
 	}()
 	defer func() { // sebelum st.Close
 		stop()

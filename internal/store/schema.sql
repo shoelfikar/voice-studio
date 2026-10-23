@@ -74,3 +74,5 @@ CREATE TABLE transcript_parts (         -- satu potongan, sekaligus satu pekerja
   text TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX takes_status ON takes(status);
+CREATE INDEX takes_segment ON takes(segment_id);
+CREATE INDEX segments_script ON segments(script_id);

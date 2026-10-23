@@ -74,21 +74,27 @@ func (s *Store) migrate() error {
 	if err := tx.QueryRow("PRAGMA user_version").Scan(&v); err != nil {
 		return err
 	}
-	switch v {
-	case 0:
-		if _, err := tx.Exec(schema + "PRAGMA user_version = 2;"); err != nil {
+	steps := []string{ // steps[i] membawa versi i+1 ke i+2
+		`ALTER TABLE takes ADD COLUMN quota_day TEXT NOT NULL DEFAULT '';
+		 ALTER TABLE transcript_parts ADD COLUMN quota_day TEXT NOT NULL DEFAULT '';
+		 CREATE INDEX takes_status ON takes(status);`,
+		`CREATE INDEX takes_segment ON takes(segment_id);
+		 CREATE INDEX segments_script ON segments(script_id);`,
+	}
+	latest := len(steps) + 1
+	if v > latest {
+		return fmt.Errorf("database versi %d lebih baru daripada aplikasi ini", v)
+	}
+	if v == 0 {
+		steps, v = []string{schema}, 1
+	}
+	for _, q := range steps[v-1:] {
+		if _, err := tx.Exec(q); err != nil {
 			return fmt.Errorf("skema: %w", err)
 		}
-	case 1:
-		if _, err := tx.Exec(`ALTER TABLE takes ADD COLUMN quota_day TEXT NOT NULL DEFAULT '';
-			ALTER TABLE transcript_parts ADD COLUMN quota_day TEXT NOT NULL DEFAULT '';
-			CREATE INDEX takes_status ON takes(status);
-			PRAGMA user_version = 2;`); err != nil {
-			return fmt.Errorf("migrasi ke versi 2: %w", err)
-		}
-	case 2:
-	default:
-		return fmt.Errorf("database versi %d lebih baru daripada aplikasi ini", v)
+	}
+	if _, err := tx.Exec(fmt.Sprintf("PRAGMA user_version = %d", latest)); err != nil {
+		return err
 	}
 	return tx.Commit()
 }

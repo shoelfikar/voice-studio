@@ -18,7 +18,8 @@ import (
 type Config struct {
 	Store         *store.Store
 	OpenRouter    *openrouter.Client
-	UI            fs.FS // isi web/dist
+	UI            fs.FS  // isi web/dist
+	Wake          func() // memberi tahu antrean bahwa ada pekerjaan baru
 	SecureCookies bool
 	BehindProxy   bool // percaya X-Forwarded-For
 }
@@ -41,6 +42,13 @@ func New(c Config) (http.Handler, error) {
 	mux.HandleFunc("POST /api/logout", s.logout)
 	mux.HandleFunc("GET /api/me", s.user(s.me))
 	mux.HandleFunc("POST /api/me/password", s.session(s.changePassword))
+	mux.HandleFunc("GET /api/scripts", s.user(s.listScripts))
+	mux.HandleFunc("POST /api/scripts", s.user(s.saveScript))
+	mux.HandleFunc("GET /api/scripts/{id}", s.user(s.getScript))
+	mux.HandleFunc("PUT /api/scripts/{id}", s.user(s.saveScript))
+	mux.HandleFunc("DELETE /api/scripts/{id}", s.user(s.deleteScript))
+	mux.HandleFunc("POST /api/scripts/{id}/generate", s.user(s.generate))
+	mux.HandleFunc("GET /api/takes/{id}/audio", s.user(s.takeAudio))
 	mux.HandleFunc("GET /api/admin/users", s.admin(s.listUsers))
 	mux.HandleFunc("POST /api/admin/users", s.admin(s.createUser))
 	mux.HandleFunc("PATCH /api/admin/users/{id}", s.admin(s.updateUser))
@@ -107,7 +115,7 @@ func failErr(w http.ResponseWriter, r *http.Request, err error) {
 }
 
 func read(w http.ResponseWriter, r *http.Request, v any) bool {
-	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10))
+	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10))
 	d.DisallowUnknownFields()
 	if err := d.Decode(v); err != nil {
 		fail(w, 400, "isian", "Isian tidak bisa dibaca.")

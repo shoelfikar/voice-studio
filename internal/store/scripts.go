@@ -20,7 +20,7 @@ type ScriptInfo struct {
 
 type Script struct {
 	ScriptInfo
-	Body     string           `json:"body"`
+	script.Doc
 	Speed    float64          `json:"speed"`
 	Segments []Segment        `json:"segments"`
 	Problems []script.Problem `json:"problems"`
@@ -35,10 +35,14 @@ const (
 type Segment struct {
 	ID         string `json:"id"`
 	Text       string `json:"text"`
+	Speaker    string `json:"speaker"` // kosong untuk narasi
 	Status     string `json:"status"`
 	Error      string `json:"error"` // kode alasan gagal atau tertahan; kosong bila kuotanya sudah direset
 	Audio      string `json:"audio"` // ID versi terpilih, atau kosong
+	Ready      bool   `json:"ready"` // teks versi terpilih masih sama, juga saat versi barunya sedang dibuat
+	Versions   int    `json:"versions"`
 	DurationMS int    `json:"duration_ms"`
+	Rate       int    `json:"-"`
 }
 
 func (s *Store) Scripts(userID int64) ([]ScriptInfo, error) {
@@ -66,28 +70,33 @@ func (s *Store) Script(userID int64, id string) (out Script, err error) {
 	return out, err
 }
 
-func (s *Store) CreateScript(userID int64, body string, speed float64) (Script, error) {
+func (s *Store) CreateScript(userID int64, doc script.Doc, speed float64) (Script, error) {
 	id := rand.Text()
 	if _, err := s.db.Exec("INSERT INTO scripts (id, user_id, title, mode, body, updated_at) VALUES (?, ?, '', 'narasi', '\"\"', '')", id, userID); err != nil {
 		return Script{}, err
 	}
-	return s.SaveScript(userID, id, body, speed)
+	return s.SaveScript(userID, id, doc, speed)
 }
 
 // SaveScript menyimpan naskah dan memecahnya ulang. Audio tidak pernah hilang karena suntingan:
 // bagian yang teksnya kembali, misalnya lewat undo atau potong-tempel, mendapat audionya lagi.
-func (s *Store) SaveScript(userID int64, id, body string, speed float64) (out Script, err error) {
-	raw, err := json.Marshal(body)
+func (s *Store) SaveScript(userID int64, id string, doc script.Doc, speed float64) (out Script, err error) {
+	var raw []byte
+	if doc.Dialog != nil {
+		raw, err = json.Marshal(doc.Dialog)
+	} else {
+		raw, err = json.Marshal(doc.Body)
+	}
 	if err != nil {
 		return out, err
 	}
 	err = s.tx(func(tx *sql.Tx) error {
-		r, err := tx.Exec("UPDATE scripts SET title = ?, body = ?, speed = ?, updated_at = ? WHERE id = ? AND user_id = ?",
-			script.Title(body), string(raw), speed, stamp(time.Now()), id, userID)
+		r, err := tx.Exec("UPDATE scripts SET title = ?, mode = ?, body = ?, speed = ?, updated_at = ? WHERE id = ? AND user_id = ?",
+			doc.AutoTitle(), doc.Kind(), string(raw), speed, stamp(time.Now()), id, userID)
 		if err := oneRow(r, err); err != nil {
 			return err
 		}
-		if err := syncSegments(tx, id, body, script.Limit(speed)); err != nil {
+		if err := syncSegments(tx, id, doc, script.Limit(speed)); err != nil {
 			return err
 		}
 		out, err = loadScript(tx, userID, id)
@@ -110,7 +119,7 @@ func (s *Store) DeleteScript(userID int64, id string) error {
 			if err := rows.Scan(&take); err != nil {
 				return err
 			}
-			paths = append(paths, filepath.Join(s.dir, "takes", take+".wav"))
+			paths = append(paths, s.takePath(take))
 		}
 		if err := rows.Err(); err != nil {
 			return err
@@ -132,7 +141,7 @@ type oldSegment struct {
 	used            bool
 }
 
-func syncSegments(tx *sql.Tx, scriptID, body string, limit int) error {
+func syncSegments(tx *sql.Tx, scriptID string, doc script.Doc, limit int) error {
 	old, err := oldSegments(tx, scriptID)
 	if err != nil {
 		return err
@@ -143,7 +152,7 @@ func syncSegments(tx *sql.Tx, scriptID, body string, limit int) error {
 			keep = append(keep, o.text, o.audio)
 		}
 	}
-	parts := script.Split(body, limit, keep)
+	parts := doc.Split(limit, keep)
 
 	// Bagian yang teksnya sama mempertahankan ID-nya. Sisanya dipasangkan dengan bagian lama
 	// di posisi yang sama, supaya suntingan tampil sebagai "Teks berubah".
@@ -218,14 +227,17 @@ func loadScript(tx *sql.Tx, userID int64, id string) (Script, error) {
 	if errors.Is(err, sql.ErrNoRows) {
 		return out, ErrNotFound
 	}
-	if err == nil {
+	if err == nil && out.Mode == "dialog" {
+		err = json.Unmarshal([]byte(raw), &out.Dialog)
+	} else if err == nil {
 		err = json.Unmarshal([]byte(raw), &out.Body)
 	}
 	if err != nil {
 		return out, err
 	}
 	rows, err := tx.Query(`SELECT g.id, g.text, COALESCE(n.status, ''), COALESCE(n.error, ''), COALESCE(n.text, ''), COALESCE(n.created_at, ''),
-			COALESCE(a.id, ''), COALESCE(a.text, ''), COALESCE(a.duration_ms, 0)
+			COALESCE(a.id, ''), COALESCE(a.text, ''), COALESCE(a.duration_ms, 0), COALESCE(a.sample_rate, 0),
+			(SELECT count(*) FROM takes WHERE segment_id = g.id AND status = 'selesai')
 		FROM segments g
 		LEFT JOIN takes n ON n.rowid = (SELECT max(rowid) FROM takes WHERE segment_id = g.id)
 		LEFT JOIN takes a ON a.id = g.selected_take_id
@@ -238,14 +250,14 @@ func loadScript(tx *sql.Tx, userID int64, id string) (Script, error) {
 	for rows.Next() {
 		var g Segment
 		var tried, at, audio string // teks dan waktu versi terbaru, lalu teks versi terpilih
-		if err := rows.Scan(&g.ID, &g.Text, &g.Status, &g.Error, &tried, &at, &g.Audio, &audio, &g.DurationMS); err != nil {
+		if err := rows.Scan(&g.ID, &g.Text, &g.Status, &g.Error, &tried, &at, &g.Audio, &audio, &g.DurationMS, &g.Rate, &g.Versions); err != nil {
 			return out, err
 		}
-		ready := g.Audio != "" && audio == g.Text
+		g.Ready = g.Audio != "" && audio == g.Text
 		switch {
 		case g.Status == "antre" || g.Status == "dibuat":
-		case (g.Status == "gagal" || g.Status == "tertahan") && (tried == g.Text || !ready):
-		case ready:
+		case (g.Status == "gagal" || g.Status == "tertahan") && (tried == g.Text || !g.Ready):
+		case g.Ready:
 			g.Status, g.Error = "selesai", ""
 		case g.Audio != "":
 			g.Status, g.Error = statusChanged, ""
@@ -258,17 +270,85 @@ func loadScript(tx *sql.Tx, userID int64, id string) (Script, error) {
 		texts = append(texts, g.Text)
 		out.Segments = append(out.Segments, g)
 	}
-	out.Problems = script.Check(out.Body, script.Split(out.Body, script.Limit(out.Speed), texts))
+	parts := out.Split(script.Limit(out.Speed), texts)
+	for i := range min(len(parts), len(out.Segments)) {
+		out.Segments[i].Speaker = out.Speaker(parts[i].Turn)
+	}
+	out.Problems = out.Check(parts)
 	return out, rows.Err()
 }
 
-// TakeFile mengembalikan lokasi audio yang sudah selesai.
-func (s *Store) TakeFile(userID int64, id string) (string, error) {
-	var ok bool
-	err := s.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM takes t JOIN segments g ON g.id = t.segment_id JOIN scripts s ON s.id = g.script_id
-		WHERE t.id = ? AND s.user_id = ? AND t.status = 'selesai')`, id, userID).Scan(&ok)
-	if err == nil && !ok {
+// Take adalah satu versi audio yang sudah selesai.
+type Take struct {
+	ID         string  `json:"id"`
+	Text       string  `json:"text"`
+	VoiceName  string  `json:"voice_name"`
+	Speed      float64 `json:"speed"`
+	DurationMS int     `json:"duration_ms"`
+}
+
+// Takes mengembalikan versi satu bagian yang sudah selesai, dari yang paling lama.
+func (s *Store) Takes(userID int64, segmentID string) ([]Take, error) {
+	rows, err := s.db.Query(`SELECT t.id, t.text, t.voice_name, t.speed, t.duration_ms
+		FROM takes t JOIN segments g ON g.id = t.segment_id JOIN scripts s ON s.id = g.script_id
+		WHERE g.id = ? AND s.user_id = ? AND t.status = 'selesai' ORDER BY t.rowid`, segmentID, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Take
+	for rows.Next() {
+		var t Take
+		if err := rows.Scan(&t.ID, &t.Text, &t.VoiceName, &t.Speed, &t.DurationMS); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if out == nil {
+		return nil, ErrNotFound
+	}
+	return out, nil
+}
+
+// SelectTake memilih versi yang dipakai di hasil gabungan.
+func (s *Store) SelectTake(userID int64, segmentID, takeID string) (out Script, err error) {
+	err = s.tx(func(tx *sql.Tx) error {
+		var id string
+		err := tx.QueryRow(`UPDATE segments SET selected_take_id = ?1 WHERE id = ?2
+			AND script_id IN (SELECT id FROM scripts WHERE user_id = ?3)
+			AND id = (SELECT segment_id FROM takes WHERE id = ?1 AND status = 'selesai') RETURNING script_id`, takeID, segmentID, userID).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		out, err = loadScript(tx, userID, id)
+		return err
+	})
+	return out, err
+}
+
+// TakeFile mengembalikan lokasi audio yang sudah selesai dan waktu tiap katanya (JSON, atau "null").
+func (s *Store) TakeFile(userID int64, id string) (path string, words json.RawMessage, err error) {
+	var w string
+	err = s.db.QueryRow(`SELECT COALESCE(t.words, 'null') FROM takes t JOIN segments g ON g.id = t.segment_id JOIN scripts s ON s.id = g.script_id
+		WHERE t.id = ? AND s.user_id = ? AND t.status = 'selesai'`, id, userID).Scan(&w)
+	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrNotFound
 	}
-	return filepath.Join(s.dir, "takes", id+".wav"), err
+	return s.takePath(id), json.RawMessage(w), err
 }
+
+// AudioFiles mengembalikan lokasi versi terpilih tiap bagian. Semua bagian harus sudah Ready.
+func (s *Store) AudioFiles(x Script) (paths []string) {
+	for _, g := range x.Segments {
+		paths = append(paths, s.takePath(g.Audio))
+	}
+	return paths
+}
+
+func (s *Store) takePath(id string) string { return filepath.Join(s.dir, "takes", id+".wav") }

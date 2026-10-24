@@ -21,6 +21,7 @@ type Problem struct {
 	Code  string `json:"code"`
 	Tag   string `json:"tag"`
 	Part  int    `json:"part"` // mulai 0
+	Turn  int    `json:"turn"` // giliran dialog, mulai 0
 	Start int    `json:"start"`
 	End   int    `json:"end"`
 }
@@ -32,7 +33,7 @@ func Check(text string, parts []Part) []Problem {
 	out := []Problem{}
 	add := func(code, tag string, start, end int) {
 		i := slices.IndexFunc(parts, func(p Part) bool { return start < p.End })
-		out = append(out, Problem{code, tag, max(0, i), start, end})
+		out = append(out, Problem{Code: code, Tag: tag, Part: max(0, i), Start: start, End: end})
 	}
 	_, lone := pairs(text)
 	for _, m := range lone {

@@ -105,7 +105,7 @@ const layar: Record<string, { alamat?: string; api: Record<string, Jawab | 'gant
     },
   },
   'studio, tag salah': {
-    api: studio(naskah([bagian('belum', 'Halo <slow>dunia')], { problems: [{ code: 'belum_ditutup', tag: 'slow', part: 0, start: 5, end: 11 }] })),
+    api: studio(naskah([bagian('belum', 'Halo <slow>dunia')], { problems: [{ code: 'belum_ditutup', tag: 'slow', part: 0, turn: 0, start: 5, end: 11 }] })),
     lalu: async (p) => {
       await expect(p.getByText('Tag <slow> di bagian 1 belum ditutup. Tambahkan </slow>.')).toBeVisible()
       await expect(p.getByRole('button', { name: /^Buat audio/ })).toBeDisabled()

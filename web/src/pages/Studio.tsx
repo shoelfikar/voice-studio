@@ -12,7 +12,7 @@ type Isi = { body: string; speed: number }
 type Info = { id: string; title: string }
 type Tanya = { judul: string; teks: string; aksi: string; sibuk?: string; bahaya?: boolean; jalankan: () => Promise<void> }
 
-const kosong: Naskah = { id: '', title: '', body: '', speed: 1, segments: [], problems: [] }
+const kosong: Naskah = { id: '', title: '', mode: 'narasi', body: '', speed: 1, segments: [], problems: [] }
 const batas = 20_000
 const kecepatan = Array.from({ length: 16 }, (_, i) => (i + 5) / 10)
 const angka = (n: number) => n.toLocaleString('id-ID', { minimumFractionDigits: 1 })

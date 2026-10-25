@@ -27,6 +27,8 @@ const pasangan: [string, string, number][] = [
   ['teks', 'aksen-lembut', 4.5],
   ['teks-2', 'aksen-lembut', 4.5],
   ['selesai', 'aksen-lembut', 4.5],
+  ['tahan', 'aksen-lembut', 4.5],
+  ['batas', 'aksen-lembut', 3],
   ['teks-2', 'gagal-latar', 4.5],
   ['di-aksen', 'aksen', 4.5],
   ['teks', 'cue-latar', 4.5],

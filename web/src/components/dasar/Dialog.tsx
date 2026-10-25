@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 
 /** Dialog bawaan browser: fokus terkurung dan Esc menutup. Di ponsel menempel di bawah. */
-export function Dialog({ judul, tutup, children }: { judul: string; tutup: () => void; children: ReactNode }) {
+export function Dialog({ judul, tutup, className = '', children }: { judul: string; tutup: () => void; className?: string; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
   useEffect(() => {
@@ -21,7 +21,7 @@ export function Dialog({ judul, tutup, children }: { judul: string; tutup: () =>
         e.preventDefault()
         tutup()
       }}
-      className="panel-dialog"
+      className={`panel-dialog ${className}`}
     >
       <h2 id={id} className="mb-3 text-naskah font-semibold">
         {judul}

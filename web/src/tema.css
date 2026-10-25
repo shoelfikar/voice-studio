@@ -29,6 +29,8 @@
 
   --animate-nyala: nyala 600ms var(--ease-keluar);
   @keyframes nyala { from { background-color: var(--color-aksen-lembut); } }
+  --animate-tumbuh: tumbuh 200ms var(--ease-keluar);
+  @keyframes tumbuh { from { transform: scaleY(0); } }
 
   --ease-keluar: cubic-bezier(0.2, 0, 0, 1);
 
@@ -99,18 +101,29 @@
   display: grid;
   height: 100%;
   grid-template-columns: auto minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr) auto auto auto auto;
-  grid-template-areas: "kontrol kontrol" "editor editor" "palet palet" "daftar daftar" "pesan pesan" "ringkasan aksi";
+  grid-template-rows: auto minmax(0, 1fr) auto auto auto auto auto;
+  grid-template-areas: "kontrol kontrol" "editor editor" "palet palet" "daftar daftar" "pesan pesan" "ringkasan aksi" "pemutar pemutar";
   @variant lebar {
     grid-template-columns: 20rem minmax(0, 1fr) auto;
-    grid-template-rows: auto auto auto minmax(0, 1fr);
-    grid-template-areas: "ringkasan kontrol aksi" "daftar palet palet" "daftar pesan pesan" "daftar editor editor";
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+    grid-template-areas: "ringkasan kontrol aksi" "daftar palet palet" "daftar pesan pesan" "daftar editor editor" "pemutar pemutar pemutar";
   }
 }
 
 /* Textarea dan lapisan sorotan memakai ukuran yang sama persis, termasuk ruang untuk scrollbar. */
 @utility lapis-naskah {
-  @apply absolute inset-0 m-0 block h-full w-full overflow-x-hidden overflow-y-scroll border-0 p-4 text-naskah;
+  @apply absolute inset-0 overflow-x-hidden overflow-y-scroll p-4;
+  @apply huruf-naskah;
+}
+
+/* Satu giliran dialog: tinggi lapisan mengikuti isinya, dan textarea menutupi lapisan itu. */
+@utility lapis-giliran {
+  @apply overflow-hidden px-4 py-2;
+  @apply huruf-naskah;
+}
+
+@utility huruf-naskah {
+  @apply m-0 block h-full w-full border-0 text-naskah;
   white-space: pre-wrap;
   overflow-wrap: break-word;
   word-break: normal;

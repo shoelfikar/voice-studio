@@ -5,6 +5,7 @@ import { Tombol } from './components/dasar/Tombol'
 import { Admin } from './pages/Admin'
 import { GantiPassword } from './pages/GantiPassword'
 import { Masuk } from './pages/Masuk'
+import { Riwayat } from './pages/Riwayat'
 import { Studio } from './pages/Studio'
 import { useAlamat } from './useAlamat'
 
@@ -55,9 +56,16 @@ export function App() {
       const { akun } = sesi
       if (alamat === '/password') return <GantiPassword selesai={muat} />
       const admin = alamat === '/admin' && akun.is_admin
+      const riwayat = alamat === '/riwayat'
       return (
-        <Kerangka akun={akun} penuh={!admin} keluar={() => setSesi({ jenis: 'keluar' })}>
-          {admin ? <Admin saya={akun} berubah={muat} /> : <Studio akun={akun.id} sisa={sisaJatah(akun)} berubah={muat} />}
+        <Kerangka akun={akun} penuh={!admin && !riwayat} keluar={() => setSesi({ jenis: 'keluar' })}>
+          {admin ? (
+            <Admin saya={akun} berubah={muat} />
+          ) : riwayat ? (
+            <Riwayat berubah={muat} />
+          ) : (
+            <Studio akun={akun.id} sisa={sisaJatah(akun)} berubah={muat} />
+          )}
         </Kerangka>
       )
     }

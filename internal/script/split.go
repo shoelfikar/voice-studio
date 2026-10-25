@@ -16,6 +16,7 @@ type Part struct {
 	Text  string // tag yang terpotong sudah ditutup dan dibuka lagi
 	Start int    // posisi byte di naskah
 	End   int
+	Turn  int // giliran dialog, mulai 0
 }
 
 var (
@@ -100,7 +101,7 @@ func Split(text string, limit int, keep []string) []Part {
 	for pos < len(text) {
 		c := s.next(pos)
 		if t := s.render(pos, c.end); t != "" {
-			out = append(out, Part{t, pos, c.end})
+			out = append(out, Part{Text: t, Start: pos, End: c.end})
 		}
 		pos = c.next
 	}

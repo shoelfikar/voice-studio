@@ -8,9 +8,16 @@ import (
 
 // WAV menambahkan header 44 byte di depan pcm.
 func WAV(pcm []byte, rate int) []byte {
-	b := make([]byte, 0, 44+len(pcm))
+	return append(header(int64(len(pcm)), rate), pcm...)
+}
+
+const headerSize = 44
+
+// header membuat header untuk n byte PCM.
+func header(n int64, rate int) []byte {
+	b := make([]byte, 0, headerSize)
 	b = append(b, "RIFF"...)
-	b = binary.LittleEndian.AppendUint32(b, uint32(36+len(pcm)))
+	b = binary.LittleEndian.AppendUint32(b, uint32(36+n))
 	b = append(b, "WAVEfmt "...)
 	b = binary.LittleEndian.AppendUint32(b, 16)
 	b = binary.LittleEndian.AppendUint16(b, 1) // PCM
@@ -20,8 +27,7 @@ func WAV(pcm []byte, rate int) []byte {
 	b = binary.LittleEndian.AppendUint16(b, 2)
 	b = binary.LittleEndian.AppendUint16(b, 16)
 	b = append(b, "data"...)
-	b = binary.LittleEndian.AppendUint32(b, uint32(len(pcm)))
-	return append(b, pcm...)
+	return binary.LittleEndian.AppendUint32(b, uint32(n))
 }
 
 // Length menghitung lama putar pcm.

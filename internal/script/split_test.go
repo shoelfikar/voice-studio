@@ -155,16 +155,38 @@ func TestCheck(t *testing.T) {
 		want []Problem
 	}{
 		{"<slow>Halo</slow> [ceria] dunia <b>", []Problem{}},
-		{"😀 <slow>Halo", []Problem{{Unclosed, "slow", 0, 3, 9}}},
-		{"Halo</soft>", []Problem{{Unopened, "soft", 0, 4, 11}}},
-		{"<slow>a <soft>b</slow> c</soft>", []Problem{{Unclosed, "soft", 0, 8, 14}, {Unopened, "soft", 1, 24, 31}}},
-		{"<slow>a <slow>b</slow>", []Problem{{Unclosed, "slow", 0, 8, 14}}},
-		{"Satu dua tiga.\n<|speaker:1|>Empat", []Problem{{Forbidden, "", 1, 15, 28}}},
-		{"Satu dua tiga empat lima.\n<slow>[tertawa]</slow> …", []Problem{{NoWords, "", 1, 26, 50}}},
+		{"😀 <slow>Halo", []Problem{{Unclosed, "slow", 0, 0, 3, 9}}},
+		{"Halo</soft>", []Problem{{Unopened, "soft", 0, 0, 4, 11}}},
+		{"<slow>a <soft>b</slow> c</soft>", []Problem{{Unclosed, "soft", 0, 0, 8, 14}, {Unopened, "soft", 1, 0, 24, 31}}},
+		{"<slow>a <slow>b</slow>", []Problem{{Unclosed, "slow", 0, 0, 8, 14}}},
+		{"Satu dua tiga.\n<|speaker:1|>Empat", []Problem{{Forbidden, "", 1, 0, 15, 28}}},
+		{"Satu dua tiga empat lima.\n<slow>[tertawa]</slow> …", []Problem{{NoWords, "", 1, 0, 26, 50}}},
 	} {
 		if got := Check(x.text, Split(x.text, 28, nil)); !reflect.DeepEqual(got, x.want) {
 			t.Errorf("%q:\n%+v\ningin\n%+v", x.text, got, x.want)
 		}
+	}
+}
+
+func TestDialog(t *testing.T) {
+	d := Doc{Dialog: &Dialog{
+		Speakers: []Speaker{{"Raka"}, {"Sinta"}},
+		Turns:    []Turn{{0, "Satu."}, {1, " \n"}, {1, "Dua. " + strings.Repeat("isi panjang ", 5)}, {0, "Halo <slow>tiga"}, {0, "Empat."}},
+	}}
+	parts := d.Split(40, nil)
+	var turns []int
+	for _, p := range parts {
+		turns = append(turns, p.Turn)
+	}
+	// Giliran pendek tidak digabung, giliran kosong dilewati, dan giliran panjang dipecah.
+	if want := []int{0, 2, 2, 2, 3, 4}; !reflect.DeepEqual(turns, want) {
+		t.Fatalf("giliran %v, ingin %v", turns, want)
+	}
+	if got, want := d.Check(parts), []Problem{{Unclosed, "slow", 4, 3, 5, 11}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("%+v, ingin %+v", got, want)
+	}
+	if d.Speaker(2) != "Sinta" || d.Runes() != 5+2+65+15+6 || !strings.HasPrefix(d.AutoTitle(), "Satu. Dua. isi") {
+		t.Errorf("%q %d %q", d.Speaker(2), d.Runes(), d.AutoTitle())
 	}
 }
 

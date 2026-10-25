@@ -25,13 +25,28 @@ export class Galat extends Error {
 
 /** Memanggil API. Semua kegagalan dilempar sebagai Galat dengan pesan yang siap ditampilkan. */
 export async function api<T = void>(metode: string, jalur: string, isi?: object): Promise<T> {
+  const r = await minta(metode, jalur, isi)
+  return r.status === 204 ? (undefined as T) : r.json()
+}
+
+/** Mengunduh berkas. Jawabannya diperiksa dulu, supaya pesan error tidak ikut tersimpan sebagai berkas. */
+export async function unduh(jalur: string) {
+  const r = await minta('GET', jalur)
+  await r.body?.cancel()
+  const a = document.createElement('a')
+  a.href = '/api' + jalur
+  a.download = ''
+  a.click()
+}
+
+async function minta(metode: string, jalur: string, isi?: object): Promise<Response> {
   let r: Response
   try {
     r = await fetch('/api' + jalur, { method: metode, body: isi && JSON.stringify(isi) })
   } catch {
     throw new Galat(0, 'jaringan', 'Tidak bisa terhubung ke server. Coba lagi.')
   }
-  if (r.ok) return r.status === 204 ? (undefined as T) : r.json()
+  if (r.ok) return r
   const e = await r.json().catch(() => null)
   const g = new Galat(r.status, e?.error?.code ?? 'server', e?.error?.message ?? 'Server gagal memproses permintaan ini. Coba lagi.')
   if (jalur !== '/me' && (g.kode === 'belum_masuk' || g.kode === 'wajib_ganti_password')) dispatchEvent(new Event('sesi-berubah'))

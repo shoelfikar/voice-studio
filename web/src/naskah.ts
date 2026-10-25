@@ -1,12 +1,25 @@
 export type StatusBagian = 'belum' | 'berubah' | 'antre' | 'dibuat' | 'selesai' | 'gagal' | 'tertahan'
-export type Bagian = { id: string; text: string; status: StatusBagian; error: string; audio: string; duration_ms: number }
-/** start dan end adalah posisi di naskah; part dihitung mulai 0. */
-export type Masalah = { code: 'belum_ditutup' | 'tanpa_pembuka' | 'token_terlarang' | 'tanpa_kata'; tag: string; part: number; start: number; end: number }
-export type Naskah = { id: string; title: string; body: string; speed: number; segments: Bagian[]; problems: Masalah[] }
+/** ready berarti audio terpilih cocok dengan teksnya, juga saat versi barunya sedang dibuat. */
+export type Bagian = { id: string; text: string; speaker: string; status: StatusBagian; error: string; audio: string; ready: boolean; versions: number; duration_ms: number }
+/** start dan end adalah posisi di naskah atau gilirannya; part dan turn dihitung mulai 0. */
+export type Masalah = { code: 'belum_ditutup' | 'tanpa_pembuka' | 'token_terlarang' | 'tanpa_kata'; tag: string; part: number; turn: number; start: number; end: number }
+export type Giliran = { speaker: number; text: string }
+export type Dialog = { speakers: { name: string }[]; turns: Giliran[] }
+/** Isi yang disunting: teks narasi di body, atau dialog. */
+export type Isi = { body: string; dialog?: Dialog; speed: number }
+export type Versi = { id: string; text: string; voice_name: string; speed: number; duration_ms: number }
+export type Naskah = { id: string; title: string; mode: 'narasi' | 'dialog'; body: string; dialog?: Dialog; speed: number; segments: Bagian[]; problems: Masalah[] }
 
 export const daftarTag = ['whisper', 'emphasis', 'soft', 'slow', 'fast', 'stress', 'forceful'] as const
 export const daftarEmosi = ['ceria', 'sedih', 'marah', 'berbisik', 'tenang', 'cemas', 'terkejut', 'tertawa']
 
+export const contohDialog: Dialog = {
+  speakers: [{ name: 'Raka' }, { name: 'Sinta' }],
+  turns: [
+    { speaker: 0, text: '[cemas] Kamu yakin ayahmu lewat jalur timur?' },
+    { speaker: 1, text: 'Yakin. Dia <emphasis>selalu</emphasis> lewat sana.' },
+  ],
+}
 export const contoh =
   '[ceria] Selamat pagi, semuanya. Hari ini kita membuka sebuah cerita lama dari pesisir utara. <slow>Lampu mercusuar berputar pelan,</slow> seolah menghitung siapa yang masih menunggu.'
 
@@ -14,6 +27,10 @@ export const contoh =
 const penanda = new RegExp(`</?(?:${daftarTag.join('|')})>|\\[[^\\[\\]\\n]{1,200}\\]`, 'gu')
 
 export const tanpaTag = (teks: string) => teks.replace(penanda, '').replace(/\s+/g, ' ').trim()
+/** Seperti tanpaTag, tetapi pergantian barisnya dipertahankan. */
+export const teksBaca = (teks: string) => teks.replace(penanda, '').replace(/[^\S\n]+/g, ' ').trim()
+
+export const jumlahKarakter = (i: Isi) => [...(i.dialog ? i.dialog.turns.map((g) => g.text).join('') : i.body)].length
 
 export type Potongan = { teks: string; tag: boolean; salah: boolean }
 
@@ -62,6 +79,15 @@ export function terapkan(area: HTMLTextAreaElement, s: Suntingan) {
 export const aktif = (b: Bagian) => b.status === 'antre' || b.status === 'dibuat'
 /** Bagian yang dikerjakan tombol utama; satu bagian memakai satu request. */
 export const perluDibuat = (n: Naskah) => n.segments.filter((b) => b.status !== 'selesai' && !aktif(b))
+
+/** Alasan hasil gabungan belum bisa diunduh, atau kosong. */
+export function alasanUnduh(n: Naskah) {
+  const belum = n.segments.filter((b) => !b.ready)
+  if (n.segments.length === 0) return 'Naskah ini belum punya audio.'
+  if (belum.length === 0) return ''
+  if (belum.every((b) => b.status === 'berubah')) return `Teks ${belum.length} bagian sudah berubah, jadi audionya tidak cocok lagi. Buat ulang dulu untuk mengunduh (${belum.length} request).`
+  return `Masih ada ${belum.length} bagian yang belum jadi. Selesaikan dulu untuk mengunduh.`
+}
 
 /** Jam reset kuota berikutnya (00.00 UTC) di zona waktu browser. */
 export function jamReset(kini = new Date()) {

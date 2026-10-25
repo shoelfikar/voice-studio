@@ -1,12 +1,12 @@
-import type { RefObject } from 'react'
 import { bungkus, daftarEmosi, daftarTag, sisip, terapkan } from '../naskah'
+import type { Area } from './EditorNaskah'
 import { kelasIsiMenu, Menu } from './dasar/Menu'
 import { Tombol } from './dasar/Tombol'
 
 /** Tombol di sini menahan mousedown, supaya fokus dan teks terpilih tetap di editor. */
 const tahan = (e: { preventDefault: () => void }) => e.preventDefault()
 
-export function PaletTag({ area, className = '' }: { area: RefObject<HTMLTextAreaElement | null>; className?: string }) {
+export function PaletTag({ area, className = '' }: { area: Area; className?: string }) {
   const arahkan = (arahan: string) => terapkan(area.current!, sisip(area.current!.value, area.current!.selectionStart, arahan))
   return (
     <div role="group" aria-label="Tag ekspresi" className={`flex items-center border-garis [grid-area:palet] max-lebar:border-t max-lebar:bg-panel lebar:border-b ${className}`}>

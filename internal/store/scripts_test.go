@@ -15,7 +15,7 @@ import (
 
 func save(t *testing.T, s *Store, user int64, id, body string) Script {
 	t.Helper()
-	x, err := s.SaveScript(user, id, body, 1)
+	x, err := s.SaveScript(user, id, script.Doc{Body: body}, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ func TestSuntingNaskah(t *testing.T) {
 		ps = append(ps, fmt.Sprintf("Paragraf %d. ", i)+strings.TrimSpace(strings.Repeat("isi panjang ", 50)))
 	}
 	body := func(p ...string) string { return strings.Join(p, "\n\n") }
-	x, err := s.CreateScript(user, body(ps...), 1)
+	x, err := s.CreateScript(user, script.Doc{Body: body(ps...)}, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +116,7 @@ func TestHapusNaskah(t *testing.T) {
 	s := open(t, dir)
 	raka, _ := naskah(t, s, "raka", 100, 0)
 	sinta, _ := naskah(t, s, "sinta", 100, 1)
-	x, err := s.CreateScript(raka, strings.Repeat("Halo dunia. ", 180), 1) // 3 bagian
+	x, err := s.CreateScript(raka, script.Doc{Body: strings.Repeat("Halo dunia. ", 180)}, 1) // 3 bagian
 	if err != nil || len(x.Segments) != 3 {
 		t.Fatalf("%d bagian, %v", len(x.Segments), err)
 	}
@@ -151,7 +151,7 @@ func TestHapusNaskah(t *testing.T) {
 func TestBagianSalahDitolak(t *testing.T) {
 	s := open(t, t.TempDir())
 	user, _ := naskah(t, s, "raka", 100, 0)
-	x, err := s.CreateScript(user, "Halo <slow>dunia", 1)
+	x, err := s.CreateScript(user, script.Doc{Body: "Halo <slow>dunia"}, 1)
 	if err != nil || len(x.Problems) != 1 || x.Problems[0].Code != script.Unclosed {
 		t.Fatalf("%+v %v", x.Problems, err)
 	}

@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"path/filepath"
 	"time"
 
 	"studio-suara/internal/script"
@@ -138,7 +137,7 @@ func (s *Store) Claim() (j Job, err error) {
 
 // Finish menyimpan audio dan menjadikannya versi terpilih untuk bagiannya.
 func (s *Store) Finish(id string, wav []byte, rate int, length time.Duration, words any) error {
-	path := filepath.Join(s.dir, "takes", id+".wav")
+	path := s.takePath(id)
 	b, err := json.Marshal(words)
 	if err != nil {
 		return err

@@ -38,6 +38,10 @@ const versi = (() => {
   const isi = [v('v1', b.text, 1.2, 6100), v('v2', b.text.replace('menunggu', 'pulang'), 1, 7300), v(b.audio, b.text, 1, 7400)]
   return { ...studio(naskah([b])), [`GET /segments/${b.id}/takes`]: { isi }, 'GET /takes/v1': { isi: rincian(b.text) }, 'GET /takes/v2': { isi: rincian(b.text) } }
 })()
+const riwayat = [
+  { id: 'n', title: 'Mercusuar', mode: 'dialog', updated_at: '2026-12-24T03:00:00Z' },
+  { id: 'm', title: 'Judul naskah yang sangat panjang sampai tidak muat di layar ponsel', mode: 'narasi', updated_at: '2025-11-02T03:00:00Z' },
+]
 const bukaDaftar = async (p: Page) => {
   if (p.viewportSize()!.width === 360) await p.getByRole('button', { name: /^\d+ dari \d+$/ }).click()
 }
@@ -241,6 +245,18 @@ const layar: Record<string, { alamat?: string; api: Record<string, Jawab | 'gant
     lalu: async (p) => {
       await p.getByRole('button', { name: 'Hapus giliran 2' }).click()
       await expect(p.getByText('Hapus giliran 2 beserta teksnya?')).toBeVisible()
+    },
+  },
+  riwayat: { alamat: '/riwayat', api: { ...masuk, 'GET /scripts': { isi: riwayat } }, lalu: (p) => expect(p.getByRole('link', { name: /Mercusuar.*Dialog.*24 Des$/ })).toBeVisible() },
+  'riwayat, kosong': { alamat: '/riwayat', api: { ...masuk, 'GET /scripts': { isi: [] } }, lalu: (p) => expect(p.getByRole('button', { name: 'Buka Studio' })).toBeVisible() },
+  'riwayat, memuat': { alamat: '/riwayat', api: { ...masuk, 'GET /scripts': 'gantung' }, lalu: (p) => expect(p.getByLabel('Memuat riwayat')).toBeVisible() },
+  'riwayat, gagal': { alamat: '/riwayat', api: { ...masuk, 'GET /scripts': galat(500, 'server', 'Server gagal memproses permintaan ini. Coba lagi.') }, lalu: (p) => expect(p.getByRole('button', { name: 'Coba lagi' })).toBeVisible() },
+  'riwayat, hapus': {
+    alamat: '/riwayat',
+    api: { ...masuk, 'GET /scripts': { isi: riwayat } },
+    lalu: async (p) => {
+      await p.getByRole('button', { name: 'Hapus Mercusuar' }).click()
+      await expect(p.getByText('Hapus naskah "Mercusuar"? Audionya ikut terhapus dan tidak bisa dikembalikan.')).toBeVisible()
     },
   },
   'menu akun': {

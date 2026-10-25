@@ -8,7 +8,7 @@ export const NamaAplikasi = () => <span className="text-naskah font-bold trackin
 /** Header, navigasi, dan sisa jatah yang sama di semua halaman setelah masuk. `penuh` mengisi layar tanpa gulir halaman. */
 export function Kerangka({ akun, penuh, keluar, children }: { akun: Akun; penuh?: boolean; keluar: () => void; children: ReactNode }) {
   const [alamat, pergi] = useAlamat()
-  const halaman = [{ ke: '/', nama: 'Studio' }, ...(akun.is_admin ? [{ ke: '/admin', nama: 'Admin' }] : [])]
+  const halaman = [{ ke: '/', nama: 'Studio' }, { ke: '/riwayat', nama: 'Riwayat' }, ...(akun.is_admin ? [{ ke: '/admin', nama: 'Admin' }] : [])]
   const kini = halaman.some((h) => h.ke === alamat) ? alamat : '/'
 
   const buka = (ke: string) => (e: MouseEvent) => {

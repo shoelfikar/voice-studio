@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
-import type { Naskah } from '../src/naskah'
-import { akun, bagian, galat, masuk, naskah, studio, tiru } from './tiru'
+import type { Dialog } from '../src/naskah'
+import { akun, bagian, dialog, galat, isiDialog, kirimAudio, masuk, naskah, rincian, studio, tiru } from './tiru'
 
 /** Server tiruan yang menyimpan naskah: satu paragraf menjadi satu bagian. */
 async function server(page: Page, awal: string) {
@@ -92,7 +92,7 @@ test('membuat audio dari teks di layar, lalu menampilkan hasilnya tanpa menimpa 
   await expect(page.getByText('Sisa 17 request')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Membuat audio…' })).toBeVisible()
 
-  s.n.segments = s.n.segments.map((b, i) => (i === 1 ? { ...b, status: 'gagal', error: 'tanpa_jawaban' } : { ...b, status: 'selesai', audio: `t${i}` }))
+  s.n.segments = s.n.segments.map((b, i) => (i === 1 ? { ...b, status: 'gagal', error: 'tanpa_jawaban' } : { ...b, status: 'selesai', ready: true, audio: `t${i}` }))
   await isi.pressSequentially(' Empat', { delay: 50 })
   await isi.blur()
   await expect(page.getByRole('button', { name: '1 gagal' })).toBeVisible()
@@ -102,7 +102,7 @@ test('membuat audio dari teks di layar, lalu menampilkan hasilnya tanpa menimpa 
 
 test('membuat ulang satu bagian mengirim satu request', async ({ page }) => {
   const s = await server(page, 'Satu.\n\nDua.')
-  s.n.segments = s.n.segments.map((b, i) => ({ ...b, status: 'selesai', audio: `t${i}` }))
+  s.n.segments = s.n.segments.map((b, i) => ({ ...b, status: 'selesai', ready: true, audio: `t${i}` }))
   await page.reload()
   if (page.viewportSize()!.width === 360) await page.getByRole('button', { name: '2 dari 2' }).click()
   await page.getByRole('button', { name: 'Tindakan untuk bagian 2' }).click()
@@ -136,19 +136,15 @@ test('sesi berakhir saat menulis: teksnya kembali setelah masuk lagi', async ({ 
   await expect.poll(() => s.n.body).toBe('Satu dua.')
 })
 
+const bukaDaftar = async (page: Page) => {
+  if (page.viewportSize()!.width === 360) await page.getByRole('button', { name: /^\d+ dari \d+$/ }).click()
+}
+const pita = (page: Page) => page.getByRole('slider', { name: 'Posisi putar' })
+
 test('memutar bagian, berpindah, lalu menjeda', async ({ page }) => {
-  const n: Naskah = naskah([bagian('selesai'), bagian('selesai')])
-  await tiru(page, studio(n))
-  const wav = Buffer.alloc(44 + 88200)
-  wav.write('RIFF')
-  wav.writeUInt32LE(36 + 88200, 4)
-  wav.write('WAVEfmt ', 8)
-  ;[16, 1 | (1 << 16), 44100, 88200, 2 | (16 << 16)].forEach((v, i) => wav.writeUInt32LE(v, 16 + i * 4))
-  wav.write('data', 36)
-  wav.writeUInt32LE(88200, 40)
-  await page.route('**/api/takes/*/audio', (r) => r.fulfill({ contentType: 'audio/wav', body: wav }))
+  await tiru(page, studio(naskah([bagian('selesai'), bagian('selesai')])))
   await page.goto('/')
-  if (page.viewportSize()!.width === 360) await page.getByRole('button', { name: '2 dari 2' }).click()
+  await bukaDaftar(page)
   await page.getByRole('button', { name: 'Putar bagian 1' }).click()
   await expect(page.getByRole('button', { name: 'Jeda bagian 1' })).toBeVisible()
   await page.getByRole('button', { name: 'Putar bagian 2' }).click()
@@ -157,4 +153,160 @@ test('memutar bagian, berpindah, lalu menjeda', async ({ page }) => {
   await page.getByRole('button', { name: 'Jeda bagian 2' }).click()
   await expect(page.getByRole('button', { name: 'Putar bagian 2' })).toBeVisible()
   await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+test('sorotan mengikuti audio, klik kata melompat, dan bagian yang belum jadi dilewati', async ({ page }) => {
+  const n = naskah([bagian('selesai'), bagian('gagal'), bagian('selesai', 'Satu dua tiga empat lima enam tujuh delapan sembilan sepuluh sebelas duabelas tigabelas empatbelas.')])
+  // "siapa" menyala 1,5 detik, cukup lama untuk teramati di komputer yang sibuk.
+  const kata = rincian(n.segments[0].text)
+  kata.words = kata.words!.map((w, i) => (i > 6 ? { ...w, start: w.start + 1 } : w))
+  await tiru(page, { ...studio(n), [`GET /takes/${n.segments[0].audio}`]: { isi: kata } })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Putar', exact: true }).click()
+  const aktif = page.locator('[data-aktif]')
+  await expect(page.getByLabel('Isi naskah')).toBeHidden()
+  await page.getByText('siapa', { exact: true }).first().click()
+  await expect(aktif).toHaveText('siapa', { timeout: 1400 })
+  await expect(aktif).toHaveText('yang')
+
+  // Dua detik sebelum akhir bagian 1, lalu dibiarkan berpindah sendiri ke bagian 3.
+  await pita(page).focus()
+  await page.keyboard.press('Home')
+  await page.keyboard.press('ArrowRight')
+  await expect(pita(page)).toHaveAttribute('aria-valuetext', /^0:0[56], bagian 1$/)
+  await expect(pita(page)).toHaveAttribute('aria-valuetext', /bagian 3$/, { timeout: 6000 })
+  await expect(aktif).toHaveText(/Satu|dua/)
+  await page.getByRole('button', { name: 'Jeda', exact: true }).click()
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('End')
+  await expect(pita(page)).toHaveAttribute('aria-valuetext', '0:14, bagian 3')
+  await expect(aktif).toHaveText('empatbelas.')
+
+  await page.getByRole('button', { name: 'Sunting' }).click()
+  await expect(page.getByLabel('Isi naskah')).toBeFocused()
+})
+
+test('menggeser pita berpindah bagian, dan bagian yang belum jadi dilewati', async ({ page }) => {
+  await tiru(page, studio(naskah([bagian('selesai'), bagian('belum'), bagian('selesai')])))
+  await page.goto('/')
+  const k = (await pita(page).boundingBox())!
+  const titik = (f: number) => [k.x + k.width * f, k.y + k.height / 2] as const
+  await page.mouse.click(...titik(0.5))
+  await expect(pita(page)).toHaveAttribute('aria-valuetext', '0:07, bagian 3')
+  await page.mouse.move(...titik(0.9))
+  await page.mouse.down()
+  await page.mouse.move(...titik(0.17), { steps: 4 })
+  await page.mouse.up()
+  await expect(pita(page)).toHaveAttribute('aria-valuetext', /^0:0[34], bagian 1$/)
+  await expect(page.getByRole('button', { name: 'Putar', exact: true })).toBeVisible() // masih dijeda
+})
+
+test('undo tetap utuh setelah audio diputar', async ({ page }) => {
+  await tiru(page, { ...studio(naskah([bagian('selesai', 'Satu dua.')])), 'PUT /scripts/n': { isi: naskah([bagian('selesai', 'Satu dua.')]) } })
+  await page.goto('/')
+  await pilih(page, 'dua')
+  await page.keyboard.type('tiga')
+  await page.getByLabel('Isi naskah').blur()
+  await page.getByRole('button', { name: 'Putar', exact: true }).click()
+  await page.getByRole('button', { name: 'Sunting' }).click()
+  await expect(page.getByLabel('Isi naskah')).toBeFocused()
+  for (let i = 0; i < 6; i++) await page.keyboard.press(`${mod}+z`)
+  await expect(page.getByLabel('Isi naskah')).toHaveValue('Satu dua.')
+})
+
+test('mengunduh hasil gabungan, dan error server tidak tersimpan sebagai berkas', async ({ page }) => {
+  await tiru(page, studio(naskah([bagian('selesai')])))
+  let ok = false
+  await page.route('**/api/scripts/n/audio', (r) =>
+    ok
+      ? kirimAudio(r, 1)
+      : r.fulfill({ status: 409, json: galat(409, 'sample_rate_beda', 'Kualitas audio berbeda.').isi }),
+  )
+  await page.goto('/')
+  await bukaDaftar(page)
+  await page.getByRole('button', { name: 'Unduh' }).click()
+  await expect(page.getByRole('alert')).toHaveText('Kualitas audio berbeda.')
+  ok = true
+  const berkas = page.waitForEvent('download') // request unduhan tidak lewat page.route, jadi namanya diuji di Go
+  await page.getByRole('button', { name: 'Unduh' }).click()
+  expect(new URL((await berkas).url()).pathname).toBe('/api/scripts/n/audio')
+})
+
+test('membandingkan versi di tempat yang sama, lalu memakainya', async ({ page }) => {
+  const b = { ...bagian('selesai', 'Satu dua tiga.'), versions: 2 }
+  const v = (id: string, duration_ms: number) => ({ id, text: b.text, voice_name: 'Suara bawaan', speed: 1, duration_ms })
+  let kirim: unknown
+  await tiru(page, { ...studio(naskah([b])), [`GET /segments/${b.id}/takes`]: { isi: [v('lama', 3700), v(b.audio, 7400)] }, 'GET /takes/lama': { isi: rincian(b.text) } })
+  await page.route('**/api/takes/lama/audio', (r) => kirimAudio(r, 3.7))
+  await page.route('**/selected-take', (r) => {
+    kirim = r.request().postDataJSON()
+    return r.fulfill({ json: naskah([{ ...b, audio: 'lama', duration_ms: 3700 }]) })
+  })
+  await page.goto('/')
+  await bukaDaftar(page)
+  await page.getByRole('button', { name: 'Tindakan untuk bagian 1' }).click()
+  await page.getByRole('button', { name: 'Bandingkan versi' }).click()
+  const posisi = page.getByRole('slider', { name: 'Posisi putar versi' })
+  await posisi.focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(posisi).toHaveAttribute('aria-valuetext', '0:05')
+  await page.getByRole('radio', { name: /^Versi 1/ }).check()
+  await expect(posisi).toHaveAttribute('aria-valuetext', '0:02') // 5 dari 7,4 detik setara 2,5 dari 3,7 detik
+  await page.getByRole('button', { name: 'Putar versi lain dari sini' }).click()
+  await expect(page.getByRole('radio', { name: /^Versi 2, dipakai/ })).toBeChecked()
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Jeda' })).toBeVisible()
+  await expect(posisi).toHaveAttribute('aria-valuetext', /0:0[56]/)
+  await page.getByRole('button', { name: 'Putar versi lain dari sini' }).click()
+  await page.getByRole('button', { name: 'Pakai versi ini' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(kirim).toEqual({ take_id: 'lama' })
+  await expect(pita(page)).toHaveAttribute('aria-valuemax', '4')
+})
+
+test('menyunting dialog: giliran, pembicara, dan tag', async ({ page }) => {
+  const kirim: { dialog: Dialog }[] = []
+  await tiru(page, studio(dialog()))
+  await page.route('**/api/scripts/n', (r) => {
+    if (r.request().method() !== 'PUT') return r.fallback()
+    kirim.push(r.request().postDataJSON())
+    return r.fulfill({ json: dialog([], { dialog: kirim.at(-1)!.dialog }) })
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: '+ Tambah giliran' }).click()
+  const empat = page.getByLabel('Teks giliran 4')
+  await expect(empat).toBeFocused()
+  await expect(page.getByLabel('Pembicara giliran 4')).toHaveValue('1') // bergantian: Raka, Sinta, Raka, Sinta
+  await page.keyboard.type('Baik')
+  await page.keyboard.press('Shift+Home')
+  await page.getByRole('button', { name: 'soft' }).click()
+  await expect(empat).toHaveValue('<soft>Baik</soft>')
+
+  // Menghapus giliran di atasnya tidak memindahkan isi yang lain.
+  await page.getByRole('button', { name: 'Hapus giliran 1' }).click()
+  await page.getByRole('button', { name: 'Hapus', exact: true }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByLabel('Teks giliran 3')).toHaveValue('<soft>Baik</soft>')
+
+  await page.getByRole('button', { name: 'Pembicara: 2' }).click()
+  await page.getByLabel('Pembicara 1', { exact: true }).fill('Bima')
+  await page.getByRole('button', { name: '+ Tambah pembicara' }).click()
+  await page.getByRole('button', { name: 'Simpan' }).click()
+  await page.getByLabel('Pembicara giliran 1').selectOption('Pembicara 3')
+  await expect
+    .poll(() => kirim.at(-1)?.dialog)
+    .toEqual({
+      speakers: [{ name: 'Bima' }, { name: 'Sinta' }, { name: 'Pembicara 3' }],
+      turns: [{ ...isiDialog.turns[1], speaker: 2 }, isiDialog.turns[2], { speaker: 1, text: '<soft>Baik</soft>' }],
+    })
+
+  // Pembicara yang tidak dipakai bisa dihapus, dan nomor giliran lain menyesuaikan.
+  await page.getByRole('button', { name: 'Pembicara: 3' }).click()
+  await expect(page.getByRole('button', { name: /^Hapus pembicara/ })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await page.getByLabel('Pembicara giliran 2').selectOption('Sinta')
+  await page.getByRole('button', { name: 'Pembicara: 3' }).click()
+  await page.getByRole('button', { name: 'Hapus pembicara 1' }).click()
+  await page.getByRole('button', { name: 'Simpan' }).click()
+  await expect.poll(() => kirim.at(-1)?.dialog.turns.map((g) => g.speaker)).toEqual([1, 0, 0])
+  await expect(page.getByLabel('Pembicara giliran 1').locator('option:checked')).toHaveText('Pembicara 3')
 })

@@ -1,43 +1,73 @@
 import { useMemo, useRef, type RefObject } from 'react'
 import { sorotan, teksMasalah, type Masalah } from '../naskah'
 
-type Props = { area: RefObject<HTMLTextAreaElement | null>; teks: string; ubah: (teks: string) => void; masalah: Masalah[]; selaras: boolean }
+export type Area = RefObject<HTMLTextAreaElement | null>
+type KotakProps = {
+  /** Editor yang dituju palet tag, yaitu yang terakhir difokuskan. */
+  area: Area
+  teks: string
+  ubah: (teks: string) => void
+  masalah: Masalah[]
+  label: string
+  petunjuk: string
+  /** Tinggi mengikuti isi, bukan mengisi ruang yang ada. */
+  tumbuh?: boolean
+}
 
-/** Textarea di atas lapisan sorotan. `selaras` berarti posisi masalah cocok dengan teks yang tampil. */
-export function EditorNaskah({ area, teks, ubah, masalah, selaras }: Props) {
+/** Textarea di atas lapisan sorotan. */
+export function Kotak({ area, teks, ubah, masalah, label, petunjuk, tumbuh }: KotakProps) {
   const lapisan = useRef<HTMLDivElement>(null)
-  const potongan = useMemo(() => sorotan(teks, selaras ? masalah : []), [teks, masalah, selaras])
+  const potongan = useMemo(() => sorotan(teks, masalah), [teks, masalah])
+  const kelas = tumbuh ? 'lapis-giliran' : 'lapis-naskah'
   return (
-    <section aria-label="Naskah" className="flex min-h-0 flex-col [grid-area:editor]">
-      <div className="relative min-h-0 w-full max-w-naskah flex-1">
-        <div ref={lapisan} aria-hidden className="lapis-naskah pointer-events-none text-transparent">
-          {potongan.map((p, i) => (
-            <span key={i} className={`${p.tag ? 'rounded-tag bg-cue-latar' : ''} ${p.salah ? 'underline decoration-gagal decoration-wavy decoration-2 underline-offset-4' : ''}`}>
-              {p.teks}
-            </span>
-          ))}
-          {'\n'}
-        </div>
-        <textarea
-          ref={area}
-          value={teks}
-          onChange={(e) => ubah(e.target.value)}
-          onScroll={(e) => (lapisan.current!.scrollTop = e.currentTarget.scrollTop)}
-          aria-label="Isi naskah"
-          aria-describedby={masalah.length ? 'masalah-naskah' : undefined}
-          aria-invalid={masalah.length ? true : undefined}
-          placeholder="Tulis atau tempel naskahmu di sini."
-          spellCheck={false}
-          className="lapis-naskah resize-none bg-transparent caret-aksen outline-none placeholder:text-teks-2"
-        />
+    <>
+      <div ref={lapisan} aria-hidden className={`${kelas} pointer-events-none text-transparent`}>
+        {potongan.map((p, i) => (
+          <span key={i} className={`${p.tag ? 'rounded-tag bg-cue-latar' : ''} ${p.salah ? 'underline decoration-gagal decoration-wavy decoration-2 underline-offset-4' : ''}`}>
+            {p.teks}
+          </span>
+        ))}
+        {'\n'}
       </div>
-      {masalah.length > 0 && (
-        <ul id="masalah-naskah" className="max-h-24 shrink-0 overflow-y-auto border-t border-garis bg-gagal-latar px-4 py-2 text-kecil">
-          {masalah.map((m, i) => (
-            <li key={i}>{teksMasalah(m)}</li>
-          ))}
-        </ul>
-      )}
+      <textarea
+        ref={(e) => {
+          if (e && !area.current?.isConnected) area.current = e
+        }}
+        value={teks}
+        onFocus={(e) => (area.current = e.currentTarget)}
+        onChange={(e) => ubah(e.target.value)}
+        onScroll={(e) => (lapisan.current!.scrollTop = e.currentTarget.scrollTop)}
+        aria-label={label}
+        aria-describedby={masalah.length ? 'masalah-naskah' : undefined}
+        aria-invalid={masalah.length ? true : undefined}
+        placeholder={petunjuk}
+        spellCheck={false}
+        className={`${kelas} resize-none bg-transparent caret-aksen outline-none placeholder:text-teks-2 ${tumbuh ? 'absolute inset-0' : ''}`}
+      />
+    </>
+  )
+}
+
+export const DaftarMasalah = ({ masalah }: { masalah: Masalah[] }) =>
+  masalah.length > 0 && (
+    <ul id="masalah-naskah" className="max-h-24 shrink-0 overflow-y-auto border-t border-garis bg-gagal-latar px-4 py-2 text-kecil">
+      {masalah.map((m, i) => (
+        <li key={i}>{teksMasalah(m)}</li>
+      ))}
+    </ul>
+  )
+
+type Props = { area: Area; teks: string; ubah: (teks: string) => void; masalah: Masalah[]; selaras: boolean; className: string }
+const tanpaMasalah: Masalah[] = []
+
+/** `selaras` berarti posisi masalah cocok dengan teks yang tampil. */
+export function EditorNaskah({ area, teks, ubah, masalah, selaras, className }: Props) {
+  return (
+    <section aria-label="Naskah" className={`flex min-h-0 flex-col overflow-hidden [grid-area:editor] ${className}`}>
+      <div className="relative min-h-0 w-full max-w-naskah flex-1">
+        <Kotak area={area} teks={teks} ubah={ubah} masalah={selaras ? masalah : tanpaMasalah} label="Isi naskah" petunjuk="Tulis atau tempel naskahmu di sini." />
+      </div>
+      <DaftarMasalah masalah={masalah} />
     </section>
   )
 }

@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import type { KuotaAkun } from '../src/api'
 import { contoh } from '../src/naskah'
-import { akun, bagian, galat, masuk, naskah, saya, studio, tiru, type Jawab } from './tiru'
+import { akun, bagian, dialog, galat, isiDialog, masuk, naskah, rincian, saya, studio, tiru, type Jawab } from './tiru'
 
 // Setiap fase menambahkan layar dan state-nya ke daftar ini.
 
@@ -15,9 +15,9 @@ async function periksa(page: Page) {
   expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target + ' ' + n.failureSummary).join('; ')}`)).toEqual([])
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
   if (page.viewportSize()!.width === 360) {
-    const kecil = await page.locator('button:visible, a:visible, input:visible, select:visible').evaluateAll((es) =>
+    const kecil = await page.locator('button:visible, a:visible, input:visible, select:visible, [role=slider]:visible').evaluateAll((es) =>
       es
-        .map((e) => ({ nama: e.getAttribute('aria-label') ?? e.textContent, r: e.getBoundingClientRect() }))
+        .map((e) => ({ nama: e.getAttribute('aria-label') ?? e.textContent, r: (e.closest('label:has(input[type=radio])') ?? e).getBoundingClientRect() }))
         .filter(({ r }) => r.width < 44 || r.height < 44)
         .map(({ nama, r }) => `${nama} ${r.width}x${r.height}`),
     )
@@ -31,6 +31,16 @@ const admin = { ...masuk, 'GET /admin/users': { isi: tim }, 'GET /admin/quota': 
 const sebagian = naskah([bagian('selesai'), bagian('gagal'), bagian('dibuat'), bagian('antre'), bagian('belum'), bagian('belum'), bagian('berubah')])
 const semua = naskah([...sebagian.segments, ...Array.from({ length: 20 }, () => bagian('selesai'))])
 const tertahan = naskah([bagian('selesai'), bagian('gagal'), bagian('tertahan'), bagian('tertahan')])
+
+const versi = (() => {
+  const b = { ...bagian('selesai'), versions: 3 }
+  const v = (id: string, text: string, speed: number, duration_ms: number) => ({ id, text, voice_name: 'Suara bawaan', speed, duration_ms })
+  const isi = [v('v1', b.text, 1.2, 6100), v('v2', b.text.replace('menunggu', 'pulang'), 1, 7300), v(b.audio, b.text, 1, 7400)]
+  return { ...studio(naskah([b])), [`GET /segments/${b.id}/takes`]: { isi }, 'GET /takes/v1': { isi: rincian(b.text) }, 'GET /takes/v2': { isi: rincian(b.text) } }
+})()
+const bukaDaftar = async (p: Page) => {
+  if (p.viewportSize()!.width === 360) await p.getByRole('button', { name: /^\d+ dari \d+$/ }).click()
+}
 
 const layar: Record<string, { alamat?: string; api: Record<string, Jawab | 'gantung'>; lalu: (p: Page) => Promise<void> }> = {
   masuk: { api: { 'GET /me': galat(401, 'belum_masuk', '') }, lalu: (p) => expect(p.getByRole('heading', { name: 'Masuk' })).toBeVisible() },
@@ -123,6 +133,114 @@ const layar: Record<string, { alamat?: string; api: Record<string, Jawab | 'gant
     lalu: async (p) => {
       await p.getByRole('button', { name: /^Naskah:/ }).click()
       await expect(p.getByRole('button', { name: /^Judul naskah/ })).toBeInViewport({ ratio: 1 })
+    },
+  },
+  'studio, diputar': {
+    api: studio(semua),
+    lalu: async (p) => {
+      await p.getByRole('button', { name: 'Putar', exact: true }).click()
+      await expect(p.locator('[data-aktif]')).toBeVisible()
+      await p.getByRole('button', { name: 'Jeda', exact: true }).click()
+      await expect(p.getByRole('button', { name: 'Sunting' })).toBeVisible()
+    },
+  },
+  'studio, diputar tanpa sorotan': {
+    api: ((n) => ({ ...studio(n), [`GET /takes/${n.segments[0].audio}`]: { isi: { words: null, peaks: [10] } } }))(naskah([bagian('selesai')])),
+    lalu: async (p) => {
+      await p.getByRole('button', { name: 'Putar', exact: true }).click()
+      await expect(p.getByText('Sorot kata tidak tersedia untuk bagian ini.')).toBeVisible()
+      await p.getByRole('button', { name: 'Jeda', exact: true }).click()
+      await expect(p.locator('[data-aktif]')).toHaveCount(0)
+    },
+  },
+  'studio, unduhan ditahan': {
+    api: studio(sebagian),
+    lalu: async (p) => {
+      await bukaDaftar(p)
+      await p.getByRole('button', { name: 'Unduh' }).click()
+      await expect(p.getByText('Masih ada 6 bagian yang belum jadi. Selesaikan dulu untuk mengunduh.')).toBeVisible()
+    },
+  },
+  'studio, bandingkan versi': {
+    api: versi,
+    lalu: async (p) => {
+      await bukaDaftar(p)
+      await p.getByRole('button', { name: 'Tindakan untuk bagian 1' }).click()
+      await p.getByRole('button', { name: 'Bandingkan versi' }).click()
+      await expect(p.getByRole('radio', { name: /^Versi 3, dipakai/ })).toBeChecked()
+      await expect(p.getByText('Teksnya berbeda dari naskah sekarang')).toHaveCount(1)
+      await expect(p.getByRole('button', { name: 'Sedang dipakai' })).toBeInViewport({ ratio: 1 })
+    },
+  },
+  'studio, versi gagal dimuat': {
+    api: Object.fromEntries(Object.entries(versi).filter(([k]) => !k.startsWith('GET /segments'))),
+    lalu: async (p) => {
+      await bukaDaftar(p)
+      await p.getByRole('button', { name: 'Tindakan untuk bagian 1' }).click()
+      await p.getByRole('button', { name: 'Bandingkan versi' }).click()
+      await expect(p.getByRole('dialog').getByRole('alert')).toBeVisible()
+    },
+  },
+  dialog: {
+    api: studio(dialog(['selesai', 'gagal'])),
+    lalu: async (p) => {
+      await expect(p.getByLabel('Teks giliran 2')).toHaveValue(isiDialog.turns[1].text)
+      await expect(p.getByRole('button', { name: 'Buat audio (2 request)' })).toBeEnabled()
+    },
+  },
+  'dialog, contoh': {
+    api: { ...studio(naskah([])), 'POST /scripts': { isi: dialog() } },
+    lalu: async (p) => {
+      await p.getByRole('button', { name: /^Naskah:/ }).click()
+      await p.getByRole('button', { name: 'Dialog baru' }).click()
+      await expect(p.getByRole('button', { name: 'Mulai dari kosong' })).toBeVisible()
+      await expect(p.getByLabel('Teks giliran 1')).toHaveValue(/^\[cemas\]/)
+    },
+  },
+  'dialog, mengetik': {
+    api: studio(dialog()),
+    lalu: async (p) => {
+      await p.getByLabel('Teks giliran 2').focus()
+      await expect(p.getByRole('button', { name: 'whisper' })).toBeVisible()
+    },
+  },
+  'dialog, tag salah': {
+    api: studio(dialog([], { problems: [{ code: 'belum_ditutup', tag: 'slow', part: 2, turn: 2, start: 18, end: 24 }] })),
+    lalu: async (p) => {
+      await expect(p.getByText('Tag <slow> di bagian 3 belum ditutup.')).toBeVisible()
+      await expect(p.locator('.decoration-wavy')).toHaveText('<slow>')
+    },
+  },
+  'dialog, daftar bagian': {
+    api: studio(dialog(['selesai', 'berubah', 'antre'])),
+    lalu: async (p) => {
+      await bukaDaftar(p)
+      await expect(p.getByLabel('Daftar bagian').getByText('Sinta')).toBeVisible()
+    },
+  },
+  'dialog, diputar': {
+    api: studio(dialog(['selesai', 'selesai', 'selesai'])),
+    lalu: async (p) => {
+      await p.getByRole('button', { name: 'Putar', exact: true }).click()
+      await expect(p.locator('[data-aktif]')).toBeVisible()
+      await p.getByRole('button', { name: 'Jeda', exact: true }).click()
+    },
+  },
+  'dialog, pembicara': {
+    api: studio(dialog()),
+    lalu: async (p) => {
+      await p.getByRole('button', { name: 'Pembicara: 2' }).click()
+      await p.getByRole('button', { name: '+ Tambah pembicara' }).click()
+      await p.getByLabel('Pembicara 3', { exact: true }).fill('Raka')
+      await p.getByRole('button', { name: 'Simpan' }).click()
+      await expect(p.getByRole('alert')).toHaveText('Nama ini sudah dipakai pembicara lain.')
+    },
+  },
+  'dialog, hapus giliran': {
+    api: studio(dialog()),
+    lalu: async (p) => {
+      await p.getByRole('button', { name: 'Hapus giliran 2' }).click()
+      await expect(p.getByText('Hapus giliran 2 beserta teksnya?')).toBeVisible()
     },
   },
   'menu akun': {

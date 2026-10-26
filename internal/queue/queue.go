@@ -109,7 +109,7 @@ func (q *Queue) delay(d time.Duration) {
 }
 
 func (q *Queue) process(ctx context.Context, job store.Job) {
-	s, err := q.client.Speak(ctx, job.Text, job.Speed)
+	s, err := q.client.Speak(ctx, job.Text, "", job.Speed)
 	if err == nil {
 		err := q.store.Finish(job.ID, audio.WAV(s.PCM, s.Rate), s.Rate, audio.Length(s.PCM, s.Rate), s.Words)
 		if err != nil && !errors.Is(err, store.ErrNotFound) {

@@ -116,6 +116,9 @@ func (s *server) generate(w http.ResponseWriter, r *http.Request, u store.User) 
 	case errors.Is(err, store.ErrInvalid):
 		fail(w, 400, "naskah_salah", "Perbaiki dulu bagian yang ditandai.")
 		return
+	case errors.Is(err, store.ErrVoice):
+		fail(w, 409, "suara_dicabut", "Suara yang dipakai naskah ini sudah tidak tersedia. Pilih suara lain, lalu buat lagi.")
+		return
 	case errors.Is(err, store.ErrQuota):
 		fail(w, 409, "jatah_kurang", fmt.Sprintf("Butuh %d request, sisa jatahmu %d.", len(in.SegmentIDs), max(0, u.DailyLimit-u.Used)))
 		return
@@ -147,7 +150,7 @@ func (s *server) scriptAudio(w http.ResponseWriter, r *http.Request, u store.Use
 		fail(w, 409, "belum_jadi", "Naskah ini belum punya audio.")
 		return
 	case missing != nil:
-		fail(w, 409, "belum_jadi", "Audio bagian "+strings.Join(missing, ", ")+" belum jadi atau tidak cocok lagi dengan teksnya. Buat dulu untuk mengunduh.")
+		fail(w, 409, "belum_jadi", "Audio bagian "+strings.Join(missing, ", ")+" belum jadi atau tidak cocok lagi dengan naskahnya. Buat dulu untuk mengunduh.")
 		return
 	case odd != nil:
 		fail(w, 409, "sample_rate_beda", "Kualitas audio bagian "+strings.Join(odd, ", ")+" berbeda dari bagian 1, jadi tidak bisa digabung. Buat ulang dulu untuk mengunduh.")

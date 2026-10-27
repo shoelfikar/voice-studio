@@ -299,7 +299,9 @@ func TestMigrasiVersi1(t *testing.T) {
 	dir := t.TempDir()
 	s := open(t, dir)
 	user, ids := naskah(t, s, "raka", 5, 1)
-	if _, err := s.db.Exec(`DROP INDEX takes_segment; DROP INDEX segments_script; DROP INDEX takes_status; ALTER TABLE takes DROP COLUMN quota_day; ALTER TABLE transcript_parts DROP COLUMN quota_day; PRAGMA user_version = 1`); err != nil {
+	if _, err := s.db.Exec(`DROP INDEX takes_segment; DROP INDEX segments_script; DROP INDEX takes_status; ALTER TABLE takes DROP COLUMN quota_day; ALTER TABLE transcript_parts DROP COLUMN quota_day;
+		DROP TABLE library_voices; ALTER TABLE scripts DROP COLUMN voice; ALTER TABLE segments DROP COLUMN voice;
+		ALTER TABLE segments ADD COLUMN voice_id TEXT REFERENCES voices(id) ON DELETE SET NULL; PRAGMA user_version = 1`); err != nil {
 		t.Fatal(err)
 	}
 	s.Close()

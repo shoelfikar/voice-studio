@@ -48,6 +48,10 @@ func (s *server) saveScript(w http.ResponseWriter, r *http.Request, u store.User
 		fail(w, 400, "kecepatan", "Kecepatan harus antara 0,5 dan 2.")
 		return
 	}
+	if len(in.Voice) > maxVoiceID {
+		fail(w, 400, "suara", "Suara ini tidak dikenal. Pilih suara lain.")
+		return
+	}
 	if d := in.Dialog; d != nil && !validDialog(w, d) {
 		return
 	}
@@ -76,7 +80,7 @@ func validDialog(w http.ResponseWriter, d *script.Dialog) bool {
 	}
 	ok := len(d.Turns) > 0 && len(d.Speakers) <= script.MaxSpeakers
 	for _, s := range d.Speakers {
-		ok = ok && strings.TrimSpace(s.Name) != "" && utf8.RuneCountInString(s.Name) <= script.MaxName
+		ok = ok && strings.TrimSpace(s.Name) != "" && utf8.RuneCountInString(s.Name) <= script.MaxName && len(s.Voice) <= maxVoiceID
 	}
 	for _, t := range d.Turns {
 		ok = ok && t.Speaker >= 0 && t.Speaker < len(d.Speakers)

@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"studio-suara/internal/fish"
 	"studio-suara/internal/openrouter"
 	"studio-suara/internal/queue"
 	"studio-suara/internal/store"
@@ -80,7 +81,7 @@ func run() error {
 	}
 	client := openrouter.New(apiKey)
 	q := queue.New(st, client)
-	h, err := web.New(web.Config{Store: st, OpenRouter: client, Wake: q.Wake, UI: ui.Dist(), SecureCookies: *cert != "" || *proxy, BehindProxy: *proxy})
+	h, err := web.New(web.Config{Store: st, OpenRouter: client, Fish: fish.New(), Wake: q.Wake, UI: ui.Dist(), SecureCookies: *cert != "" || *proxy, BehindProxy: *proxy})
 	if err != nil {
 		return err
 	}

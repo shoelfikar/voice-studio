@@ -6,7 +6,8 @@ import { Inisial } from './dasar/Inisial'
 import { Isian } from './dasar/Isian'
 import { Pilihan } from './dasar/Pilihan'
 import { Tombol } from './dasar/Tombol'
-import { warnaSuara } from '../suara'
+import { PilihSuara } from './PilihSuara'
+import { warnaSuara, type Suara } from '../suara'
 import { DaftarMasalah, Kotak, type Area } from './EditorNaskah'
 
 const maksGiliran = 200
@@ -108,8 +109,8 @@ export function EditorDialog({ area, dialog, ubah, masalah, diperiksa, tanyaHapu
   )
 }
 
-/** Mengatur nama pembicara. Perubahannya berlaku untuk semua gilirannya. */
-export function AturPembicara({ dialog, simpan, tutup }: { dialog: IsiDialog; simpan: (d: IsiDialog) => void; tutup: () => void }) {
+/** Mengatur nama dan suara pembicara. Perubahannya berlaku untuk semua gilirannya. */
+export function AturPembicara({ dialog, suara, simpan, tutup }: { dialog: IsiDialog; suara: Suara[] | null | undefined; simpan: (d: IsiDialog) => void; tutup: () => void }) {
   const [daftar, setDaftar] = useState(() => dialog.speakers.map((s, asal) => ({ nama: s.name, voice: s.voice, asal })))
   const [diperiksa, setDiperiksa] = useState(false)
   const nama = daftar.map((d) => d.nama.trim())
@@ -124,7 +125,7 @@ export function AturPembicara({ dialog, simpan, tutup }: { dialog: IsiDialog; si
   }
   return (
     <Dialog judul="Pembicara" tutup={tutup}>
-      <p className="mb-4 text-teks-2">Nama hanya tampil di sini dan tidak ikut dibacakan.</p>
+      <p className="mb-4 text-teks-2">Nama hanya tampil di sini dan tidak ikut dibacakan. Mengganti suara membuat audio gilirannya perlu dibuat ulang.</p>
       <form onSubmit={kirim} noValidate>
         <ul>
           {daftar.map((d, i) => {
@@ -147,6 +148,13 @@ export function AturPembicara({ dialog, simpan, tutup }: { dialog: IsiDialog; si
                     Hapus
                   </Tombol>
                 )}
+                <PilihSuara
+                  label={`Suara ${d.nama || `pembicara ${i + 1}`}`}
+                  nilai={d.voice ?? ''}
+                  ubah={(voice) => setDaftar(daftar.map((x) => (x === d ? { ...x, voice } : x)))}
+                  daftar={suara}
+                  className="basis-full justify-start! bg-latar"
+                />
               </li>
             )
           })}

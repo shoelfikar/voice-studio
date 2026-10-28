@@ -65,7 +65,7 @@ export function App() {
           ) : riwayat ? (
             <Riwayat berubah={muat} />
           ) : (
-            <Studio akun={akun.id} sisa={sisaJatah(akun)} berubah={muat} />
+            <Studio akun={akun.id} admin={akun.is_admin} sisa={sisaJatah(akun)} berubah={muat} />
           )}
         </Kerangka>
       )

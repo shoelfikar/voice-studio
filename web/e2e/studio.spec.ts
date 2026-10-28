@@ -411,6 +411,35 @@ test('suntingan yang belum tersimpan ikut tersimpan saat pindah ke Riwayat', asy
   await expect(page.getByLabel('Isi naskah')).toHaveValue('Satu dua.')
 })
 
+test('memilih suara: narasi untuk seluruh naskah, dialog untuk tiap pembicara', async ({ page }) => {
+  const kirim: { voice?: string; dialog?: Dialog }[] = []
+  const buka = async (n: ReturnType<typeof naskah>) => {
+    await tiru(page, studio(n))
+    await page.route('**/api/scripts/n', (route) => {
+      if (route.request().method() !== 'PUT') return route.fallback()
+      kirim.push(route.request().postDataJSON())
+      return route.fulfill({ json: { ...n, ...route.request().postDataJSON() } })
+    })
+    await page.goto('/')
+  }
+  await buka(naskah([bagian('selesai')]))
+  const contoh = page.waitForRequest('**/api/voices/w1/sample')
+  await page.getByRole('button', { name: 'Suara: Suara bawaan' }).click()
+  await page.getByRole('button', { name: 'Putar contoh Wanita Indonesia' }).click()
+  await contoh
+  await expect(page.getByRole('button', { name: 'Hentikan contoh Wanita Indonesia' })).toBeVisible() // mendengar contoh tidak menutup menu
+  await page.getByRole('button', { name: /^Wanita Indonesia/ }).click()
+  await expect(page.getByRole('button', { name: 'Suara: Wanita Indonesia' })).toBeVisible()
+  await expect.poll(() => kirim.at(-1)?.voice).toBe('w1')
+
+  await buka(dialog())
+  await page.getByRole('button', { name: 'Pembicara: 2' }).click()
+  await page.getByRole('button', { name: 'Suara Sinta: Suara bawaan' }).click()
+  await page.getByRole('button', { name: /^Wanita Indonesia/ }).click()
+  await page.getByRole('button', { name: 'Simpan' }).click()
+  await expect.poll(() => kirim.at(-1)?.dialog?.speakers.map((s) => s.voice ?? '')).toEqual(['', 'w1'])
+})
+
 test('admin mencari dan menambah suara', async ({ page }) => {
   const suara = { id: 'x', name: 'Narator Berita', gender: 'male', description: '' }
   await tiru(page, { ...masuk, 'GET /voices': { isi: [] }, 'GET /admin/users': { isi: [] }, 'GET /admin/quota': { isi: { account: null, held: '' } }, 'GET /admin/library': { isi: { items: [suara], more: false } }, 'POST /admin/voices': { isi: [suara] } })

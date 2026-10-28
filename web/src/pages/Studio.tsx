@@ -11,9 +11,11 @@ import { EditorNaskah } from '../components/EditorNaskah'
 import { TombolLaci } from '../components/Kerangka'
 import { PaletTag } from '../components/PaletTag'
 import { Pemutar } from '../components/Pemutar'
+import { PilihSuara } from '../components/PilihSuara'
 import { TampilanBaca } from '../components/TampilanBaca'
 import { aktif, alasanUnduh, contoh, contohDialog, jumlahKarakter, perluDibuat, teksTahan, terapkan, type Bagian, type Isi, type Naskah } from '../naskah'
 import { pustaka } from '../pustaka'
+import { useDaftarSuara } from '../suara'
 import { gantiAlamat, useAlamat } from '../useAlamat'
 import { usePemutar, useRincian } from '../usePemutar'
 
@@ -38,7 +40,7 @@ const diminta = (alamat: string): { id?: string; awal?: Isi } => ({
 })
 const alamatNaskah = (id: string) => (id ? `/naskah/${id}` : '/')
 
-export function Studio({ akun, sisa, berubah }: { akun: number; sisa: number; berubah: () => Promise<void> }) {
+export function Studio({ akun, admin, sisa, berubah }: { akun: number; admin: boolean; sisa: number; berubah: () => Promise<void> }) {
   const [alamat] = useAlamat()
   const [siap, setSiap] = useState(false)
   const [naskah, setNaskah] = useState(kosong)
@@ -60,6 +62,7 @@ export function Studio({ akun, sisa, berubah }: { akun: number; sisa: number; be
   const pemutar = usePemutar(naskah.segments, () => setGalat({ pesan: 'Audio bagian ini tidak bisa diputar. Coba lagi.' }))
   const rincian = useRincian(naskah.segments.filter((b) => b.ready).map((b) => b.audio))
 
+  const suaraTim = useDaftarSuara()
   const pembicara = naskah.dialog?.speakers
   const urutanSuara = useCallback((b: Bagian) => pembicara?.findIndex((s) => s.name === b.speaker) ?? 0, [pembicara])
 
@@ -485,6 +488,9 @@ export function Studio({ akun, sisa, berubah }: { akun: number; sisa: number; be
                 <span className="max-lebar:hidden">Pembicara:</span> {isi.dialog.speakers.length}
               </Tombol>
             )}
+            {!isi.dialog && (
+              <PilihSuara label="Suara" nilai={isi.voice ?? ''} ubah={(voice) => setIsi({ ...isi, voice })} daftar={suaraTim} admin={admin} className="max-lebar:shrink-0 lebar:max-w-48" kelasNama="max-lebar:hidden" />
+            )}
             <Pilihan aria-label="Kecepatan" value={isi.speed} onChange={(e) => setIsi({ ...isi, speed: Number(e.target.value) })} className="tabular-nums max-lebar:text-naskah">
               {kecepatan.map((k) => (
                 <option key={k} value={k}>
@@ -560,7 +566,7 @@ export function Studio({ akun, sisa, berubah }: { akun: number; sisa: number; be
         </Pemutar>
       )}
       <audio {...suara.sifat} />
-      {aturPembicara && isi.dialog && <AturPembicara dialog={isi.dialog} simpan={(dialog) => setIsi((i) => ({ ...i, dialog }))} tutup={() => setAturPembicara(false)} />}
+      {aturPembicara && isi.dialog && <AturPembicara dialog={isi.dialog} suara={suaraTim} simpan={(dialog) => setIsi((i) => ({ ...i, dialog }))} tutup={() => setAturPembicara(false)} />}
       {dibanding && (
         <BandingVersi
           bagian={dibanding}

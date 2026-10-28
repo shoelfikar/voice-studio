@@ -191,6 +191,22 @@ const layar: Record<string, { alamat?: string; api: Record<string, Jawab | 'gant
       await expect(p.getByRole('button', { name: 'Sedang dipakai' })).toBeInViewport({ ratio: 1 })
     },
   },
+  'studio, pilih suara': {
+    api: studio({ ...sebagian, voice: 'w1' }),
+    lalu: async (p) => {
+      await p.getByRole('button', { name: 'Suara: Wanita Indonesia' }).click()
+      await p.getByRole('button', { name: 'Putar contoh Wanita Indonesia' }).click()
+      await expect(p.getByRole('button', { name: 'Hentikan contoh Wanita Indonesia' })).toBeInViewport({ ratio: 1 })
+    },
+  },
+  'studio, suara dicabut dan contoh gagal': {
+    api: { ...studio({ ...sebagian, voice: 'hilang' }), 'GET /voices/w1/sample': galat(404, 'tanpa_contoh', 'Suara ini tidak punya contoh audio.') },
+    lalu: async (p) => {
+      await p.getByRole('button', { name: 'Suara: Suara dicabut' }).click()
+      await p.getByRole('button', { name: 'Putar contoh Wanita Indonesia' }).click()
+      await expect(p.getByRole('alert')).toHaveText('Contoh suara ini tidak bisa diputar.')
+    },
+  },
   'studio, versi gagal dimuat': {
     api: Object.fromEntries(Object.entries(versi).filter(([k]) => !k.startsWith('GET /segments'))),
     lalu: async (p) => {
@@ -254,6 +270,14 @@ const layar: Record<string, { alamat?: string; api: Record<string, Jawab | 'gant
       await p.getByLabel('Pembicara 3', { exact: true }).fill('Raka')
       await p.getByRole('button', { name: 'Simpan' }).click()
       await expect(p.getByRole('alert')).toHaveText('Nama ini sudah dipakai pembicara lain.')
+    },
+  },
+  'dialog, suara pembicara': {
+    api: studio(dialog()),
+    lalu: async (p) => {
+      await p.getByRole('button', { name: 'Pembicara: 2' }).click()
+      await p.getByRole('button', { name: 'Suara Sinta: Suara bawaan' }).click()
+      await expect(p.getByRole('button', { name: /^Pria dengan/ })).toBeInViewport({ ratio: 1 })
     },
   },
   'dialog, hapus giliran': {

@@ -2,10 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { api, pesan } from '../api'
 import { Konfirmasi } from '../components/dasar/Konfirmasi'
 import { Tombol } from '../components/dasar/Tombol'
-import type { Naskah } from '../naskah'
+import { pustaka, usePustaka, type Info } from '../pustaka'
 import { pergi } from '../useAlamat'
-
-type Info = Pick<Naskah, 'id' | 'title' | 'mode'> & { updated_at: string }
 
 const tanggal = (iso: string) => {
   const t = new Date(iso)
@@ -13,14 +11,17 @@ const tanggal = (iso: string) => {
 }
 
 export function Riwayat({ berubah }: { berubah: () => Promise<void> }) {
-  const [daftar, setDaftar] = useState<Info[]>()
+  const isi = usePustaka()
+  const [siap, setSiap] = useState(false)
+  const daftar = siap ? isi : undefined
   const [galat, setGalat] = useState('')
   const [hapus, setHapus] = useState<Info>()
 
   const muat = useCallback(async () => {
     setGalat('')
     try {
-      setDaftar(await api<Info[]>('GET', '/scripts'))
+      await pustaka.muat()
+      setSiap(true)
     } catch (e) {
       setGalat(pesan(e))
     }
@@ -84,7 +85,7 @@ export function Riwayat({ berubah }: { berubah: () => Promise<void> }) {
           tutup={() => setHapus(undefined)}
           jalankan={async () => {
             await api('DELETE', `/scripts/${hapus.id}`)
-            setDaftar((d) => d!.filter((x) => x.id !== hapus.id))
+            pustaka.buang(hapus.id)
             setHapus(undefined)
             await berubah() // bagian yang masih antre mengembalikan jatah
           }}

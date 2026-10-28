@@ -53,7 +53,7 @@ export const bagian = (status: Bagian['status'], text = '<slow>Lampu mercusuar b
   const ada = status === 'selesai' || status === 'berubah'
   return { id, text, speaker: '', status, error: alasan[status] ?? '', audio: ada ? `t${id}` : '', ready: status === 'selesai', versions: ada ? 1 : 0, duration_ms: 7400 }
 }
-export const naskah = (segments: Bagian[], isi: Partial<Naskah> = {}): Naskah => ({ id: 'n', title: 'Mercusuar', mode: 'narasi', body: segments.map((b) => b.text).join('\n\n'), speed: 1, segments, problems: [], ...isi })
+export const naskah = (segments: Bagian[], isi: Partial<Naskah> = {}): Naskah => ({ id: 'n', title: 'Mercusuar', updated_at: '2026-12-24T03:00:00Z', mode: 'narasi', body: segments.map((b) => b.text).join('\n\n'), speed: 1, segments, problems: [], ...isi })
 export const studio = (n: Naskah): Record<string, Jawab> => ({ ...masuk, 'GET /scripts': { isi: [{ id: n.id, title: n.title }] }, [`GET /scripts/${n.id}`]: { isi: n }, ...Object.fromEntries(n.segments.filter((b) => b.ready).map((b) => [`GET /takes/${b.audio}`, { isi: rincian(b.text) }])) })
 /** Satu kata tiap setengah detik. */
 export const rincian = (teks: string): Rincian => ({

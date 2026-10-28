@@ -16,7 +16,7 @@ import { usePemutar, useRincian } from '../usePemutar'
 type Info = { id: string; title: string }
 type Tanya = { judul: string; teks: string; aksi: string; sibuk?: string; bahaya?: boolean; jalankan: () => Promise<void> }
 
-const kosong: Naskah = { id: '', title: '', mode: 'narasi', body: '', speed: 1, segments: [], problems: [] }
+const kosong: Naskah = { id: '', title: '', updated_at: '', mode: 'narasi', body: '', speed: 1, segments: [], problems: [] }
 const batas = 20_000
 const beda = (a: Isi, b: Isi) => a.body !== b.body || a.dialog !== b.dialog || a.speed !== b.speed
 const kecepatan = Array.from({ length: 16 }, (_, i) => (i + 5) / 10)

@@ -8,7 +8,7 @@ export type Dialog = { speakers: { name: string }[]; turns: Giliran[] }
 /** Isi yang disunting: teks narasi di body, atau dialog. */
 export type Isi = { body: string; dialog?: Dialog; speed: number }
 export type Versi = { id: string; text: string; voice_name: string; speed: number; duration_ms: number }
-export type Naskah = { id: string; title: string; mode: 'narasi' | 'dialog'; body: string; dialog?: Dialog; speed: number; segments: Bagian[]; problems: Masalah[] }
+export type Naskah = { id: string; title: string; updated_at: string; mode: 'narasi' | 'dialog'; body: string; dialog?: Dialog; speed: number; segments: Bagian[]; problems: Masalah[] }
 
 export const daftarTag = ['whisper', 'emphasis', 'soft', 'slow', 'fast', 'stress', 'forceful'] as const
 export const daftarEmosi = ['ceria', 'sedih', 'marah', 'berbisik', 'tenang', 'cemas', 'terkejut', 'tertawa']

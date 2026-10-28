@@ -74,6 +74,6 @@ test('alasan unduhan ditahan', () => {
   const n = (...segments: Bagian[]) => alasanUnduh({ segments } as Naskah)
   expect(n()).toBe('Naskah ini belum punya audio.')
   expect(n(b('a', true, 1), b('b', true, 1, 'gagal'))).toBe('') // versi lamanya masih cocok
-  expect(n(b('a', true, 1), { ...b('b', false, 1, 'berubah'), audio: 'lama' })).toContain('Teks 1 bagian sudah berubah')
+  expect(n(b('a', true, 1), { ...b('b', false, 1, 'berubah'), audio: 'lama' })).toContain('1 bagian sudah berubah')
   expect(n(b('a', false, 1), b('b', false, 1, 'berubah'))).toContain('Masih ada 2 bagian yang belum jadi')
 })

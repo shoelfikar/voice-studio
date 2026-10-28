@@ -1,38 +1,46 @@
+import { ChevronDown, Download, PanelRight, Pencil, Trash2, Users } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, Galat, pesan, unduh } from '../api'
 import { BandingVersi } from '../components/BandingVersi'
 import { DaftarBagian } from '../components/DaftarBagian'
 import { Konfirmasi } from '../components/dasar/Konfirmasi'
-import { kelasIsiMenu, Menu } from '../components/dasar/Menu'
+import { Pilihan } from '../components/dasar/Pilihan'
 import { Tombol } from '../components/dasar/Tombol'
 import { AturPembicara, EditorDialog } from '../components/EditorDialog'
 import { EditorNaskah } from '../components/EditorNaskah'
+import { TombolLaci } from '../components/Kerangka'
 import { PaletTag } from '../components/PaletTag'
 import { Pemutar } from '../components/Pemutar'
 import { TampilanBaca } from '../components/TampilanBaca'
-import { aktif, alasanUnduh, contoh, contohDialog, jumlahKarakter, perluDibuat, teksTahan, terapkan, type Isi, type Naskah } from '../naskah'
+import { aktif, alasanUnduh, contoh, contohDialog, jumlahKarakter, perluDibuat, teksTahan, terapkan, type Bagian, type Isi, type Naskah } from '../naskah'
+import { pustaka } from '../pustaka'
+import { gantiAlamat, useAlamat } from '../useAlamat'
 import { usePemutar, useRincian } from '../usePemutar'
 
-type Info = { id: string; title: string }
 type Tanya = { judul: string; teks: string; aksi: string; sibuk?: string; bahaya?: boolean; jalankan: () => Promise<void> }
 
 const kosong: Naskah = { id: '', title: '', updated_at: '', mode: 'narasi', body: '', speed: 1, segments: [], problems: [] }
 const batas = 20_000
-const beda = (a: Isi, b: Isi) => a.body !== b.body || a.dialog !== b.dialog || a.speed !== b.speed
+const beda = (a: Isi, b: Isi) => a.body !== b.body || a.dialog !== b.dialog || a.speed !== b.speed || (a.voice ?? '') !== (b.voice ?? '')
 const kecepatan = Array.from({ length: 16 }, (_, i) => (i + 5) / 10)
 const angka = (n: number) => n.toLocaleString('id-ID', { minimumFractionDigits: 1 })
-const ambilIsi = ({ body, dialog, speed }: Isi): Isi => ({ body, dialog, speed })
+const ambilIsi = ({ body, voice, dialog, speed }: Isi): Isi => ({ body, voice, dialog, speed })
 const hariIni = () => new Date().toISOString().slice(0, 10)
 
 /** Suntingan yang belum sempat tersimpan saat halaman ditutup, misalnya karena sesinya berakhir. */
 let draf: { akun: number; id: string; isi: Isi } | undefined
 /** Penyimpanan draf terakhir yang masih berjalan. */
 let menyimpanDraf: Promise<void> | undefined
-/** Naskah yang diminta lewat alamat, misalnya dari Riwayat. */
-const diminta = () => /^\/naskah\/(\w+)$/.exec(location.pathname)?.[1]
+/** Naskah yang diminta lewat alamat: ID naskah lama, atau isi awal naskah baru. */
+const diminta = (alamat: string): { id?: string; awal?: Isi } => ({
+  id: /^\/naskah\/(\w+)$/.exec(alamat)?.[1],
+  awal: alamat === '/baru' ? kosong : alamat === '/baru-dialog' ? { body: '', dialog: contohDialog, speed: 1 } : undefined,
+})
+const alamatNaskah = (id: string) => (id ? `/naskah/${id}` : '/')
 
 export function Studio({ akun, sisa, berubah }: { akun: number; sisa: number; berubah: () => Promise<void> }) {
-  const [daftar, setDaftar] = useState<Info[]>()
+  const [alamat] = useAlamat()
+  const [siap, setSiap] = useState(false)
   const [naskah, setNaskah] = useState(kosong)
   const [isi, setIsi] = useState<Isi>(kosong)
   const [dasar, setDasar] = useState<Isi>(kosong) // isi yang terakhir sama dengan server
@@ -41,7 +49,8 @@ export function Studio({ akun, sisa, berubah }: { akun: number; sisa: number; be
   const [tanya, setTanya] = useState<Tanya>()
   const [mengirim, setMengirim] = useState(false)
   const [mengetik, setMengetik] = useState(false)
-  const [panel, setPanel] = useState(false)
+  const [panel, setPanel] = useState(false) // daftar bagian di ponsel
+  const [daftarTutup, setDaftarTutup] = useState(() => localStorage.getItem('daftar') === 'tutup') // di laptop
   const [baca, setBaca] = useState(false)
   const [banding, setBanding] = useState('')
   const [aturPembicara, setAturPembicara] = useState(false)
@@ -50,6 +59,9 @@ export function Studio({ akun, sisa, berubah }: { akun: number; sisa: number; be
   const area = useRef<HTMLTextAreaElement>(null)
   const pemutar = usePemutar(naskah.segments, () => setGalat({ pesan: 'Audio bagian ini tidak bisa diputar. Coba lagi.' }))
   const rincian = useRincian(naskah.segments.filter((b) => b.ready).map((b) => b.audio))
+
+  const pembicara = naskah.dialog?.speakers
+  const urutanSuara = useCallback((b: Bagian) => pembicara?.findIndex((s) => s.name === b.speaker) ?? 0, [pembicara])
 
   const kotor = beda(isi, dasar)
   const terlaluPanjang = jumlahKarakter(isi) > batas
@@ -75,13 +87,19 @@ export function Studio({ akun, sisa, berubah }: { akun: number; sisa: number; be
     setGalat(undefined)
     try {
       await menyimpanDraf
-      const d = await api<Info[]>('GET', '/scripts')
-      const tujuan = d.find((x) => x.id === diminta())
-      const n = d[0] ? await api<Naskah>('GET', `/scripts/${(tujuan ?? d[0]).id}`) : kosong
+      const ke = location.pathname
+      const { id, awal } = diminta(ke)
+      const d = await pustaka.muat()
+      const tujuan = d.find((x) => x.id === id)
+      const n = d[0] && !awal ? await api<Naskah>('GET', `/scripts/${(tujuan ?? d[0]).id}`) : kosong
       const sisaDraf = draf?.akun === akun && (draf.id === n.id || (draf.id === '' && !tujuan)) ? draf : undefined
       if (sisaDraf || draf?.akun !== akun) draf = undefined
-      pasang(sisaDraf?.id === '' ? kosong : n, sisaDraf?.isi ?? (d[0] ? n : { body: contoh, speed: 1 }))
-      setDaftar(d)
+      const dibuka = sisaDraf?.id === '' ? kosong : n
+      // Bila sudah meminta naskah lain selagi memuat, alamatnya dibiarkan dan naskah itu dibuka setelah ini.
+      gantiAlamat(location.pathname === ke ? alamatNaskah(dibuka.id) : location.pathname, () => {
+        pasang(dibuka, sisaDraf?.isi ?? awal ?? (d[0] ? n : { body: contoh, speed: 1 }))
+        setSiap(true)
+      })
     } catch (e) {
       setGalat({ pesan: pesan(e) })
     }
@@ -103,6 +121,7 @@ export function Studio({ akun, sisa, berubah }: { akun: number; sisa: number; be
         kini.current.kotor = beda(kini.current.isi, isi)
         setNaskah(n)
         setDasar(isi)
+        pustaka.taruh(n)
         setGalat((g) => (g?.simpan ? undefined : g))
         return n
       } finally {
@@ -117,7 +136,6 @@ export function Studio({ akun, sisa, berubah }: { akun: number; sisa: number; be
   const gagalSimpan = (e: unknown) =>
     setGalat({ simpan: true, pesan: e instanceof Galat && e.kode === 'jaringan' ? 'Tidak bisa terhubung ke server. Naskahmu masih ada di layar ini.' : pesan(e) })
 
-  const siap = daftar !== undefined
   useEffect(() => {
     if (!siap || !kotor || menyimpan || terlaluPanjang) return
     const t = setTimeout(() => simpan().catch(gagalSimpan), galat?.simpan ? 5000 : 600)
@@ -150,8 +168,8 @@ export function Studio({ akun, sisa, berubah }: { akun: number; sisa: number; be
 
   /** Mengambil status terbaru. Teks dari tab lain dipakai bila di sini tidak ada suntingan. */
   const gabung = (n: Naskah) => {
-    const { body, dialog, problems } = kini.current.naskah
-    return { ...n, body, dialog, problems }
+    const { body, voice, dialog, problems } = kini.current.naskah
+    return { ...n, body, voice, dialog, problems }
   }
   const segarkan = useCallback(async () => {
     const mulai = urutan.current
@@ -211,18 +229,49 @@ export function Studio({ akun, sisa, berubah }: { akun: number; sisa: number; be
     }
   }, [])
 
+  /** Membuka naskah yang diminta alamat, setelah suntingan di naskah sekarang tersimpan. */
+  const ganti = async (ke: string) => {
+    const { id, awal } = diminta(ke)
+    const milik = naskah.id
+    if (!awal && (!id || id === milik)) return gantiAlamat(alamatNaskah(milik))
+    setGalat(undefined)
+    try {
+      await simpan()
+      const n = id && (await api<Naskah>('GET', `/scripts/${id}`))
+      if (location.pathname !== ke) return // sudah meminta naskah atau halaman lain
+      if (n) return pasang(n)
+      gantiAlamat('/', () => pasang(kosong, awal))
+      if (!awal?.dialog) area.current!.focus()
+    } catch (e) {
+      if (location.pathname !== ke) return
+      gantiAlamat(alamatNaskah(kini.current.naskah.id))
+      setGalat({ pesan: pesan(e) })
+    }
+  }
+
+  // Naskah dibuka lewat alamat, jadi sidebar, Riwayat, dan tombol kembali memakai jalan yang sama.
+  const bukaAlamat = useRef(ganti)
+  bukaAlamat.current = ganti
+  useEffect(() => {
+    if (siap) bukaAlamat.current(alamat)
+  }, [siap, alamat, naskah.id])
+
   if (!siap)
     return galat ? (
       <div className="p-4">
+        <TombolLaci />
         <p role="alert" className="mb-4">
           {galat.pesan}
         </p>
         <Tombol onClick={muat}>Coba lagi</Tombol>
       </div>
     ) : (
-      <p role="status" className="p-4 text-teks-2">
-        Memuat naskah…
-      </p>
+      <div className="p-1">
+        <TombolLaci />
+        <p role="status" className="p-3 text-teks-2">
+          Memuat naskah…
+        </p>
+      </div>
     )
 
   const sisanya = perluDibuat(naskah)
@@ -269,21 +318,6 @@ export function Studio({ akun, sisa, berubah }: { akun: number; sisa: number; be
     }
   }
 
-  /** Membuka naskah lain, atau naskah baru dengan isi awal. */
-  const ganti = async (id: string, awal: Isi = kosong) => {
-    setGalat(undefined)
-    try {
-      const lama = await simpan()
-      if (lama.id) setDaftar((d) => [lama, ...d!.filter((x) => x.id !== lama.id)])
-      if (id) pasang(await api<Naskah>('GET', `/scripts/${id}`))
-      else pasang(kosong, awal)
-      history.replaceState(null, '', id ? `/naskah/${id}` : '/') // supaya memuat ulang halaman membuka naskah yang sama
-      if (!id && !awal.dialog) area.current!.focus()
-    } catch (e) {
-      setGalat({ pesan: pesan(e) })
-    }
-  }
-
   const hapus = () =>
     setTanya({
       judul: 'Hapus naskah',
@@ -294,13 +328,12 @@ export function Studio({ akun, sisa, berubah }: { akun: number; sisa: number; be
       jalankan: async () => {
         while (penyimpanan.current) await penyimpanan.current.catch(() => {})
         await api('DELETE', `/scripts/${naskah.id}`)
-        const lain = daftar.filter((x) => x.id !== naskah.id)
-        setDaftar(lain)
-        pasang(kosong)
-        history.replaceState(null, '', '/')
-        setTanya(undefined)
+        pustaka.buang(naskah.id)
+        gantiAlamat(alamatNaskah(pustaka.isi()?.[0]?.id ?? ''), () => {
+          pasang(kosong)
+          setTanya(undefined)
+        })
         await berubah()
-        if (lain[0]) await ganti(lain[0].id)
       },
     })
 
@@ -328,12 +361,14 @@ export function Studio({ akun, sisa, berubah }: { akun: number; sisa: number; be
 
   const lihat = (id: string) => {
     setPanel(true)
+    setDaftarTutup(false)
     requestAnimationFrame(() => document.getElementById(`bagian-${id}`)?.focus())
   }
 
   const alasan = alasanUnduh(naskah)
   const tombolUnduh = (kelas: string) => (
-    <Tombol onClick={unduhGabungan} aria-disabled={alasan !== '' || undefined} className={`shrink-0 px-3! ${alasan ? 'text-teks-2' : 'font-semibold text-aksen'} ${kelas}`}>
+    <Tombol onClick={unduhGabungan} aria-disabled={alasan !== '' || undefined} garis className={`shrink-0 px-3.5! ${alasan ? 'text-teks-2' : ''} ${kelas}`}>
+      <Download className="size-4" aria-hidden />
       Unduh
     </Tombol>
   )
@@ -348,110 +383,141 @@ export function Studio({ akun, sisa, berubah }: { akun: number; sisa: number; be
     : mintaUnduh && alasan ? alasan
     : diam >= 5 ? 'Menunggu giliran, sekitar 1 menit.'
     : ''
-  const lainnya = daftar.filter((x) => x.id !== naskah.id)
   const total = naskah.segments.length
   const dibanding = naskah.segments.find((b) => b.id === banding)
 
   return (
     <div className="kisi-studio">
-      <div className="flex min-w-0 items-center gap-2 border-b border-garis pl-4 [grid-area:kontrol] max-lebar:pr-2 lebar:min-h-12">
-        <h1 className="font-semibold">{isi.dialog ? 'Dialog' : 'Narasi'}</h1>
-        <Menu label={`Naskah: ${naskah.title || 'Naskah baru'}`} tombol={<span className="truncate">{naskah.title || 'Naskah baru'} ▾</span>} className="min-w-0 shrink">
-          <button type="button" className={kelasIsiMenu} onClick={() => ganti('')}>
-            Narasi baru
-          </button>
-          <button type="button" className={kelasIsiMenu} onClick={() => ganti('', { body: '', dialog: contohDialog, speed: 1 })}>
-            Dialog baru
-          </button>
-          {naskah.id && (
-            <button type="button" className={kelasIsiMenu} onClick={hapus}>
-              Hapus naskah ini
-            </button>
-          )}
-          {lainnya.length > 0 && (
-            <div className="mt-1 max-w-form border-t border-garis pt-1">
-              {lainnya.map((x) => (
-                <button key={x.id} type="button" className={kelasIsiMenu} onClick={() => ganti(x.id)}>
-                  <span className="truncate">{x.title}</span>
-                </button>
-              ))}
+      <div className="flex min-w-0 items-center gap-1 pl-1 [grid-area:kontrol] lebar:sr-only">
+        <TombolLaci />
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate font-semibold tracking-nama">{naskah.title || 'Naskah baru'}</h1>
+          <p className="truncate text-kecil text-teks-2 tabular-nums lebar:hidden">Sisa {sisa} request</p>
+        </div>
+      </div>
+
+      {/* Di laptop tinggi naskah mengikuti isinya, supaya tombol Buat audio tetap dekat dengan teks yang pendek. */}
+      <div className="contents lebar:flex lebar:min-h-0 lebar:flex-col lebar:[grid-area:kolom]">
+        <div
+          className="contents"
+          onFocus={(e) => {
+            if (!e.target.matches('textarea, input')) return
+            setMengetik(true)
+            setPanel(false)
+          }}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget)) setMengetik(false)
+          }}
+        >
+          <PaletTag area={area} className={baca ? 'hidden' : mengetik ? '' : 'max-lebar:hidden'} />
+          {baca && (
+            <div className="flex min-h-11 items-center gap-3 px-2 py-1 text-kecil text-teks-2 [grid-area:palet] lebar:mx-auto lebar:w-full lebar:max-w-naskah lebar:px-4">
+              <Tombol garis onClick={sunting} className="px-3.5! text-dasar text-teks">
+                <Pencil className="size-4" aria-hidden />
+                Sunting
+              </Tombol>
+              {tanpaSorotan && <span role="status">Sorot kata tidak tersedia untuk bagian ini.</span>}
             </div>
           )}
-        </Menu>
-        {isi.dialog && (
-          <Tombol onClick={() => setAturPembicara(true)} className="shrink-0 px-2!">
-            Pembicara: {isi.dialog.speakers.length}
-          </Tombol>
-        )}
-        <select
-          aria-label="Kecepatan"
-          value={isi.speed}
-          onChange={(e) => setIsi({ ...isi, speed: Number(e.target.value) })}
-          className="ml-auto min-h-11 shrink-0 rounded-kontrol bg-transparent px-2 text-naskah tabular-nums hover:bg-angkat lebar:ml-0 lebar:min-h-9 lebar:text-dasar"
-        >
-          {kecepatan.map((k) => (
-            <option key={k} value={k} className="bg-panel">
-              {angka(k)}×
-            </option>
-          ))}
-        </select>
-      </div>
+          {/* Editor tetap terpasang selama diputar, supaya riwayat undo bawaannya tidak hilang. */}
+          {isi.dialog ? (
+            <EditorDialog
+              area={area}
+              dialog={isi.dialog}
+              ubah={(dialog) => setIsi((i) => ({ ...i, dialog }))}
+              masalah={naskah.problems}
+              diperiksa={naskah.dialog?.turns}
+              tanyaHapus={(nomor, jalankan) =>
+                setTanya({
+                  judul: 'Hapus giliran',
+                  teks: `Hapus giliran ${nomor} beserta teksnya?`,
+                  aksi: 'Hapus',
+                  sibuk: 'Menghapus…',
+                  bahaya: true,
+                  jalankan: async () => {
+                    jalankan()
+                    setTanya(undefined)
+                  },
+                })
+              }
+              className={baca ? 'hidden' : ''}
+            />
+          ) : (
+            <EditorNaskah area={area} teks={isi.body} ubah={(body) => setIsi((i) => ({ ...i, body }))} masalah={naskah.problems} selaras={isi.body === naskah.body} className={baca ? 'hidden' : ''} />
+          )}
+          {baca && <TampilanBaca bagian={naskah.segments} urutan={urutanSuara} kendali={pemutar} rincian={rincian} ke={(t) => pemutar.ke(t, true)} className="" />}
+        </div>
 
-      <div
-        className="contents"
-        onFocus={(e) => {
-          if (!e.target.matches('textarea, input')) return
-          setMengetik(true)
-          setPanel(false)
-        }}
-        onBlur={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget)) setMengetik(false)
-        }}
-      >
-        {/* Editor tetap terpasang selama diputar, supaya riwayat undo bawaannya tidak hilang. */}
-        <PaletTag area={area} className={baca ? 'hidden' : mengetik ? '' : 'max-lebar:hidden'} />
-        {isi.dialog ? (
-          <EditorDialog
-            area={area}
-            dialog={isi.dialog}
-            ubah={(dialog) => setIsi((i) => ({ ...i, dialog }))}
-            masalah={naskah.problems}
-            diperiksa={naskah.dialog?.turns}
-            tanyaHapus={(nomor, jalankan) =>
-              setTanya({
-                judul: 'Hapus giliran',
-                teks: `Hapus giliran ${nomor} beserta teksnya?`,
-                aksi: 'Hapus',
-                sibuk: 'Menghapus…',
-                bahaya: true,
-                jalankan: async () => {
-                  jalankan()
-                  setTanya(undefined)
-                },
-              })
-            }
-            className={baca ? 'hidden' : ''}
-          />
-        ) : (
-          <EditorNaskah area={area} teks={isi.body} ubah={(body) => setIsi((i) => ({ ...i, body }))} masalah={naskah.problems} selaras={isi.body === naskah.body} className={baca ? 'hidden' : ''} />
-        )}
-      </div>
-      {baca && (
-        <>
-          <TampilanBaca bagian={naskah.segments} kendali={pemutar} rincian={rincian} ke={(t) => pemutar.ke(t, true)} className="" />
-          <div className="flex min-h-11 items-center gap-2 border-garis px-2 text-kecil text-teks-2 [grid-area:palet] max-lebar:border-t max-lebar:bg-panel lebar:border-b lebar:py-1">
-            <Tombol onClick={sunting} className="px-3! text-dasar font-semibold text-aksen">
-              Sunting
-            </Tombol>
-            {tanpaSorotan && <span role="status">Sorot kata tidak tersedia untuk bagian ini.</span>}
+        <div className="[grid-area:pesan]">
+          {galat && (
+            <p role="alert" className="mx-2 mb-2 rounded-kontrol bg-gagal-latar px-3 py-2 text-kecil">
+              {galat.pesan}
+            </p>
+          )}
+          {info && (
+            <p role="status" className="mx-2 mb-2 rounded-kontrol bg-tahan-latar px-3 py-2 text-kecil">
+              {info}
+            </p>
+          )}
+          {contohTampil && !baca && (
+            <div className="mx-auto flex max-w-naskah flex-wrap items-center gap-x-2 px-4 text-kecil text-teks-2">
+              Ini naskah contoh. Ubah sesukamu, atau
+              <Tombol
+                onClick={() => {
+                  const { dialog } = isi
+                  if (dialog) setIsi({ ...isi, dialog: { ...dialog, turns: dialog.turns.map((g) => ({ ...g, text: '' })) } })
+                  else terapkan(area.current!, { dari: 0, sampai: contoh.length, ganti: '', pilih: [0, 0] })
+                }}
+                className="-ml-2 px-2! font-medium text-teks underline underline-offset-4"
+              >
+                Mulai dari kosong
+              </Tombol>
+            </div>
+          )}
+        </div>
+
+        {/* Satu bilah selebar naskahnya; di ponsel setelannya ada di baris judul. */}
+        <div className={`contents lebar:mx-auto lebar:flex lebar:w-full lebar:max-w-naskah lebar:items-center lebar:justify-between lebar:px-4 lebar:gap-2 lebar:pt-1 ${adaAudio ? '' : 'lebar:pb-3'}`}>
+          <div className="flex min-w-0 items-center justify-end gap-1 pr-1 [grid-area:setelan] lebar:-ml-2.5">
+            {isi.dialog && (
+              <Tombol onClick={() => setAturPembicara(true)} aria-label={`Pembicara: ${isi.dialog.speakers.length}`} className="shrink-0 gap-1.5! px-2.5!">
+                <Users className="size-4 text-teks-2" aria-hidden />
+                <span className="max-lebar:hidden">Pembicara:</span> {isi.dialog.speakers.length}
+              </Tombol>
+            )}
+            <Pilihan aria-label="Kecepatan" value={isi.speed} onChange={(e) => setIsi({ ...isi, speed: Number(e.target.value) })} className="tabular-nums max-lebar:text-naskah">
+              {kecepatan.map((k) => (
+                <option key={k} value={k}>
+                  {angka(k)}×
+                </option>
+              ))}
+            </Pilihan>
+            {naskah.id && (
+              <Tombol onClick={hapus} aria-label="Hapus naskah ini" title="Hapus naskah ini" className="shrink-0 px-0! text-teks-2 hover:text-teks max-lebar:w-11 lebar:w-9">
+                <Trash2 className="size-4" aria-hidden />
+              </Tombol>
+            )}
           </div>
-        </>
-      )}
+          <div className={`flex shrink-0 items-center justify-end p-2 [grid-area:aksi] lebar:p-0 ${mengetik ? 'max-lebar:hidden' : ''}`}>
+            <Tombol
+              utama
+              disabled={(sisanya.length === 0 && !berjalan) || (sisanya.length > 0 && terhalang) || naskah.problems.length > 0 || terlaluPanjang}
+              sibuk={(mengirim && 'Mengirim…') || (sisanya.length === 0 && berjalan && 'Membuat audio…')}
+              onClick={() => mulai()}
+            >
+              {sisanya.length > 0 ? label(sisanya.length) : aksi}
+            </Tombol>
+          </div>
+        </div>
+      </div>
 
-      <section aria-label="Daftar bagian" className={`overflow-y-auto [grid-area:daftar] lebar:border-r lebar:border-garis ${panel ? 'panel-bagian' : 'max-lebar:hidden'}`}>
-        {adaAudio && <div className="flex justify-end border-b border-garis px-2 lebar:hidden">{tombolUnduh('')}</div>}
+      <section aria-label="Daftar bagian" className={`overflow-y-auto [grid-area:daftar] lebar:w-80 ${daftarTutup ? 'lebar:hidden' : ''} ${panel ? 'panel-bagian' : 'max-lebar:hidden'}`}>
+        {adaAudio && <div className="flex items-center justify-between p-3 pl-4 lebar:hidden">
+            <h2 className="font-medium">Bagian naskah</h2>
+            {tombolUnduh('')}</div>}
         <DaftarBagian
           bagian={naskah.segments}
+          urutan={urutanSuara}
           terhalang={terhalang || mengirim}
           dibuka={baca ? (pemutar.kini?.id ?? '') : ''}
           main={suara.main}
@@ -464,61 +530,32 @@ export function Studio({ akun, sisa, berubah }: { akun: number; sisa: number; be
         />
       </section>
 
-      <div className="[grid-area:pesan]">
-        {galat && (
-          <p role="alert" className="bg-gagal-latar px-4 py-2 text-kecil">
-            {galat.pesan}
-          </p>
-        )}
-        {info && (
-          <p role="status" className="bg-tahan-latar px-4 py-2 text-kecil">
-            {info}
-          </p>
-        )}
-        {contohTampil && !baca && (
-          <div className="flex flex-wrap items-center gap-x-2 px-4 text-kecil text-teks-2">
-            Ini naskah contoh. Ubah sesukamu, atau
-            <Tombol
-              onClick={() => {
-                const { dialog } = isi
-                if (dialog) setIsi({ ...isi, dialog: { ...dialog, turns: dialog.turns.map((g) => ({ ...g, text: '' })) } })
-                else terapkan(area.current!, { dari: 0, sampai: contoh.length, ganti: '', pilih: [0, 0] })
-              }}
-              className="-ml-2 px-2! font-semibold text-aksen"
-            >
-              Mulai dari kosong
-            </Tombol>
-          </div>
-        )}
-      </div>
-
-      <div className={`flex items-center gap-1 border-garis pl-2 text-kecil tabular-nums [grid-area:ringkasan] max-lebar:border-t max-lebar:bg-panel lebar:border-r lebar:border-b lebar:pl-4 ${mengetik ? 'max-lebar:hidden' : ''}`}>
-        <button type="button" aria-expanded={panel} onClick={() => setPanel(!panel)} className="min-h-11 rounded-kontrol px-2 underline underline-offset-4 hover:bg-angkat lebar:hidden">
+      <div className={`flex items-center gap-1 pl-2 text-kecil tabular-nums [grid-area:ringkasan] lebar:min-h-11 lebar:pr-2 ${mengetik ? 'max-lebar:hidden' : ''}`}>
+        <button type="button" aria-expanded={panel} onClick={() => setPanel(!panel)} className="inline-flex min-h-11 items-center gap-1 rounded-kontrol px-2 whitespace-nowrap hover:bg-angkat lebar:hidden">
           {selesai} dari {total}
+          <ChevronDown className={`size-4 text-teks-2 ${panel ? '' : 'rotate-180'}`} aria-hidden />
         </button>
-        <span className="max-lebar:hidden">
+        <button
+          type="button"
+          aria-expanded={!daftarTutup}
+          onClick={() => {
+            setDaftarTutup(!daftarTutup)
+            localStorage.setItem('daftar', daftarTutup ? 'buka' : 'tutup')
+          }}
+          className="inline-flex min-h-9 items-center gap-2 rounded-kontrol px-2 hover:bg-angkat max-lebar:hidden"
+        >
+          <PanelRight className="size-4 text-teks-2" aria-hidden />
           {selesai} dari {total} bagian selesai
-        </span>
+        </button>
         {gagal[0] && (
-          <button type="button" onClick={() => lihat(gagal[0].id)} className="min-h-11 rounded-kontrol px-2 text-gagal underline underline-offset-4 hover:bg-angkat lebar:min-h-9">
+          <button type="button" onClick={() => lihat(gagal[0].id)} className="min-h-11 rounded-kontrol px-2 whitespace-nowrap text-gagal underline underline-offset-4 hover:bg-angkat lebar:min-h-9">
             {gagal.length} gagal
           </button>
         )}
       </div>
 
-      <div className={`flex items-center justify-end border-garis p-2 [grid-area:aksi] max-lebar:border-t max-lebar:bg-panel lebar:border-b lebar:px-4 lebar:py-1 ${mengetik ? 'max-lebar:hidden' : ''}`}>
-        <Tombol
-          utama
-          disabled={(sisanya.length === 0 && !berjalan) || (sisanya.length > 0 && terhalang) || naskah.problems.length > 0 || terlaluPanjang}
-          sibuk={(mengirim && 'Mengirim…') || (sisanya.length === 0 && berjalan && 'Membuat audio…')}
-          onClick={() => mulai()}
-        >
-          {sisanya.length > 0 ? label(sisanya.length) : aksi}
-        </Tombol>
-      </div>
-
       {adaAudio && (
-        <Pemutar key={naskah.id} bagian={naskah.segments} kendali={pemutar} speed={naskah.speed} rincian={rincian} putar={() => putar()} className={mengetik ? 'max-lebar:hidden' : ''}>
+        <Pemutar key={naskah.id} bagian={naskah.segments} urutan={urutanSuara} kendali={pemutar} speed={naskah.speed} rincian={rincian} putar={() => putar()} className={mengetik ? 'max-lebar:hidden' : ''}>
           {tombolUnduh('max-lebar:hidden')}
         </Pemutar>
       )}
@@ -527,6 +564,7 @@ export function Studio({ akun, sisa, berubah }: { akun: number; sisa: number; be
       {dibanding && (
         <BandingVersi
           bagian={dibanding}
+          urutan={urutanSuara}
           nomor={naskah.segments.indexOf(dibanding) + 1}
           tutup={() => setBanding('')}
           dipakai={(n) => {

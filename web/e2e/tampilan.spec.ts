@@ -10,7 +10,7 @@ const tim = [saya, akun(2, 'sinta', { daily_limit: 10, used: 10 }), akun(3, 'bim
 
 async function periksa(page: Page) {
   // Warna yang sedang bertransisi bukan warna akhir.
-  await page.evaluate(() => Promise.allSettled(document.getAnimations().map((a) => a.finished)))
+  await page.evaluate(() => Promise.allSettled(document.getAnimations().filter((a) => a.effect!.getComputedTiming().iterations !== Infinity).map((a) => a.finished)))
   const { violations } = await new AxeBuilder({ page }).analyze()
   expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target + ' ' + n.failureSummary).join('; ')}`)).toEqual([])
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
@@ -44,6 +44,10 @@ const riwayat = [
 ]
 const bukaDaftar = async (p: Page) => {
   if (p.viewportSize()!.width === 360) await p.getByRole('button', { name: /^\d+ dari \d+$/ }).click()
+}
+
+const bukaLaci = async (p: Page) => {
+  if (p.viewportSize()!.width === 360) await p.getByRole('button', { name: 'Menu', exact: true }).click()
 }
 
 const layar: Record<string, { alamat?: string; api: Record<string, Jawab | 'gantung'>; lalu: (p: Page) => Promise<void> }> = {
@@ -108,7 +112,7 @@ const layar: Record<string, { alamat?: string; api: Record<string, Jawab | 'gant
     lalu: async (p) => {
       await p.getByRole('button', { name: '1 gagal' }).click()
       await expect(p.getByText('Fish Audio gagal membuat bagian ini.')).toBeInViewport({ ratio: 1 })
-      await expect(p.getByText('Teks berubah')).toBeVisible()
+      await expect(p.getByText('Berubah', { exact: true })).toBeVisible()
     },
   },
   'studio, kuota habis di tengah': {
@@ -135,8 +139,17 @@ const layar: Record<string, { alamat?: string; api: Record<string, Jawab | 'gant
   'studio, pilih naskah': {
     api: { ...studio(sebagian), 'GET /scripts': { isi: [{ id: 'n', title: 'Mercusuar' }, { id: 'm', title: 'Judul naskah yang sangat panjang sampai tidak muat di menu ponsel' }] } },
     lalu: async (p) => {
-      await p.getByRole('button', { name: /^Naskah:/ }).click()
-      await expect(p.getByRole('button', { name: /^Judul naskah/ })).toBeInViewport({ ratio: 1 })
+      await bukaLaci(p)
+      await expect(p.getByRole('link', { name: /^Judul naskah/ })).toBeInViewport({ ratio: 1 })
+    },
+  },
+  'studio, sidebar dan daftar ditutup': {
+    api: studio(semua),
+    lalu: async (p) => {
+      if (p.viewportSize()!.width === 360) return
+      await p.getByRole('button', { name: 'Ciutkan sidebar' }).click()
+      await p.getByRole('button', { name: /bagian selesai$/ }).click()
+      await expect(p.getByLabel('Daftar bagian')).toBeHidden()
     },
   },
   'studio, diputar': {
@@ -195,8 +208,9 @@ const layar: Record<string, { alamat?: string; api: Record<string, Jawab | 'gant
   'dialog, contoh': {
     api: { ...studio(naskah([])), 'POST /scripts': { isi: dialog() } },
     lalu: async (p) => {
-      await p.getByRole('button', { name: /^Naskah:/ }).click()
-      await p.getByRole('button', { name: 'Dialog baru' }).click()
+      await bukaLaci(p)
+      await p.getByRole('button', { name: 'Naskah baru' }).click()
+      await p.getByRole('link', { name: /^Dialog/ }).click()
       await expect(p.getByRole('button', { name: 'Mulai dari kosong' })).toBeVisible()
       await expect(p.getByLabel('Teks giliran 1')).toHaveValue(/^\[cemas\]/)
     },
@@ -234,7 +248,7 @@ const layar: Record<string, { alamat?: string; api: Record<string, Jawab | 'gant
     api: studio(dialog()),
     lalu: async (p) => {
       await p.getByRole('button', { name: 'Pembicara: 2' }).click()
-      await p.getByRole('button', { name: '+ Tambah pembicara' }).click()
+      await p.getByRole('button', { name: 'Tambah pembicara' }).click()
       await p.getByLabel('Pembicara 3', { exact: true }).fill('Raka')
       await p.getByRole('button', { name: 'Simpan' }).click()
       await expect(p.getByRole('alert')).toHaveText('Nama ini sudah dipakai pembicara lain.')
@@ -262,7 +276,8 @@ const layar: Record<string, { alamat?: string; api: Record<string, Jawab | 'gant
   'menu akun': {
     api: studio(sebagian),
     lalu: async (p) => {
-      await p.getByRole('button', { name: /^(Menu|Akun raka)$/ }).click()
+      await bukaLaci(p)
+      await p.getByRole('button', { name: 'Akun raka' }).click()
       await expect(p.getByRole('button', { name: 'Keluar' })).toBeInViewport({ ratio: 1 })
     },
   },

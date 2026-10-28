@@ -2,15 +2,16 @@ import { useEffect, useMemo, useState } from 'react'
 import { api, pesan } from '../api'
 import type { Bagian, Naskah, Versi } from '../naskah'
 import { jam } from '../pemutar'
+import { warnaSuara } from '../suara'
 import { useRincian, useSuara } from '../usePemutar'
 import { Dialog } from './dasar/Dialog'
 import { Tombol } from './dasar/Tombol'
 import { Pita, TombolPutar } from './Pemutar'
 
-type Props = { bagian: Bagian; nomor: number; dipakai: (n: Naskah) => void; tutup: () => void }
+type Props = { bagian: Bagian; urutan: (b: Bagian) => number; nomor: number; dipakai: (n: Naskah) => void; tutup: () => void }
 
 /** Semua versi satu bagian dengan satu pemutar. Berpindah versi mempertahankan posisi putar. */
-export function BandingVersi({ bagian, nomor, dipakai, tutup }: Props) {
+export function BandingVersi({ bagian, urutan, nomor, dipakai, tutup }: Props) {
   const [versi, setVersi] = useState<Versi[]>()
   const [dipilih, setDipilih] = useState('')
   const [sebelum, setSebelum] = useState('') // versi yang terakhir didengar selain yang dipilih
@@ -80,6 +81,7 @@ export function BandingVersi({ bagian, nomor, dipakai, tutup }: Props) {
                   {v.voice_name}, {v.speed.toLocaleString('id-ID', { minimumFractionDigits: 1 })}×, {jam(v.duration_ms / 1000)}
                 </span>
                 {v.text !== bagian.text && <span className="block text-kecil text-tahan">Teksnya berbeda dari naskah sekarang</span>}
+                {(v.voice ?? '') !== (bagian.voice ?? '') && <span className="block text-kecil text-tahan">Suaranya berbeda dari naskah sekarang</span>}
                 <span className="mt-1 block wrap-anywhere whitespace-pre-wrap">{v.text}</span>
               </span>
             </label>
@@ -94,9 +96,10 @@ export function BandingVersi({ bagian, nomor, dipakai, tutup }: Props) {
         )}
         {kini && (
           <div className="flex items-center gap-2">
-            <TombolPutar main={suara.main} label={suara.main ? 'Jeda' : 'Putar'} onClick={putar} />
+            <TombolPutar main={suara.main} label={suara.main ? 'Jeda' : 'Putar'} onClick={putar} utama className={warnaSuara(urutan(bagian))} />
             <Pita
               bagian={pita}
+              urutan={urutan}
               suara={suara}
               kini={kini.id}
               speed={1}

@@ -1,9 +1,12 @@
+import { Plus, X } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { Dialog as IsiDialog, Giliran, Masalah } from '../naskah'
 import { Dialog } from './dasar/Dialog'
-import { Ikon } from './dasar/Ikon'
+import { Inisial } from './dasar/Inisial'
 import { Isian } from './dasar/Isian'
+import { Pilihan } from './dasar/Pilihan'
 import { Tombol } from './dasar/Tombol'
+import { warnaSuara } from '../suara'
 import { DaftarMasalah, Kotak, type Area } from './EditorNaskah'
 
 const maksGiliran = 200
@@ -55,23 +58,21 @@ export function EditorDialog({ area, dialog, ubah, masalah, diperiksa, tanyaHapu
 
   return (
     <section aria-label="Dialog" className={`flex min-h-0 flex-col overflow-hidden [grid-area:editor] ${className}`}>
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <ol ref={daftar} className="max-w-halaman">
+      <div className="min-h-0 flex-1 overflow-y-auto lebar:flex-auto">
+        <ol ref={daftar} className="mx-auto max-w-halaman pt-1 lebar:px-2">
           {turns.map((g, i) => (
-            <li key={kunci.current[i]} className="grid grid-cols-[1fr_auto] items-start border-b border-garis py-1 pr-2 pl-2 lebar:grid-cols-[9rem_minmax(0,45rem)_auto] lebar:py-2">
-              <select
-                aria-label={`Pembicara giliran ${i + 1}`}
-                value={g.speaker}
-                onChange={(e) => ganti(i, { speaker: Number(e.target.value) })}
-                className="-ml-1 min-h-11 max-w-full justify-self-start truncate rounded-kontrol bg-transparent px-2 text-naskah font-semibold hover:bg-angkat lebar:text-dasar"
-              >
+            <li key={kunci.current[i]} className={`grid grid-cols-[1fr_auto] items-start px-2 pb-2 lebar:grid-cols-[10rem_minmax(0,1fr)_auto] rounded-kontrol transition-colors duration-200 lebar:py-1 focus-within:bg-(--suara)/8 ${warnaSuara(g.speaker)}`}>
+              <div className="flex min-h-11 min-w-0 items-center gap-1 pl-1">
+                <Inisial nama={speakers[g.speaker].name} urutan={g.speaker} />
+                <Pilihan aria-label={`Pembicara giliran ${i + 1}`} value={g.speaker} onChange={(e) => ganti(i, { speaker: Number(e.target.value) })} className="max-w-28 font-medium max-lebar:text-naskah">
                 {speakers.map((s, k) => (
-                  <option key={k} value={k} className="bg-panel">
+                  <option key={k} value={k}>
                     {s.name}
                   </option>
                 ))}
-              </select>
-              <div className="relative max-lebar:col-span-2 max-lebar:row-start-2 max-lebar:-ml-2">
+                </Pilihan>
+              </div>
+              <div className="relative max-lebar:col-span-2 max-lebar:row-start-2 max-lebar:-mx-1">
                 <Kotak
                   tumbuh
                   area={area}
@@ -87,16 +88,17 @@ export function EditorDialog({ area, dialog, ubah, masalah, diperiksa, tanyaHapu
                 disabled={turns.length === 1}
                 onClick={() => hapus(i)}
                 aria-label={`Hapus giliran ${i + 1}`}
-                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-kontrol text-teks-2 hover:bg-angkat disabled:invisible max-lebar:col-start-2 max-lebar:row-start-1"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-bulat text-teks-2 hover:bg-angkat hover:text-teks disabled:invisible max-lebar:col-start-2 max-lebar:row-start-1"
               >
-                <Ikon nama="tutup" />
+                <X className="size-4.5" aria-hidden />
               </button>
             </li>
           ))}
         </ol>
-        <div className="p-2">
-          <Tombol disabled={turns.length >= maksGiliran} onClick={tambah} className="px-2! font-semibold text-aksen">
-            + Tambah giliran
+        <div className="mx-auto max-w-halaman px-3 pt-1 pb-3 lebar:pl-44">
+          <Tombol garis disabled={turns.length >= maksGiliran} onClick={tambah} className="px-3.5!">
+            <Plus className="size-4" aria-hidden />
+            Tambah giliran
           </Tombol>
           {turns.length >= maksGiliran && <p className="px-2 text-kecil text-teks-2">Satu dialog paling banyak {maksGiliran} giliran.</p>}
         </div>
@@ -106,9 +108,9 @@ export function EditorDialog({ area, dialog, ubah, masalah, diperiksa, tanyaHapu
   )
 }
 
-/** Mengatur nama pembicara. Perubahan nama berlaku untuk semua gilirannya. */
+/** Mengatur nama pembicara. Perubahannya berlaku untuk semua gilirannya. */
 export function AturPembicara({ dialog, simpan, tutup }: { dialog: IsiDialog; simpan: (d: IsiDialog) => void; tutup: () => void }) {
-  const [daftar, setDaftar] = useState(() => dialog.speakers.map((s, asal) => ({ nama: s.name, asal })))
+  const [daftar, setDaftar] = useState(() => dialog.speakers.map((s, asal) => ({ nama: s.name, voice: s.voice, asal })))
   const [diperiksa, setDiperiksa] = useState(false)
   const nama = daftar.map((d) => d.nama.trim())
   const galat = nama.map((n, i) => (!n ? 'Isi namanya.' : nama.indexOf(n) !== i ? 'Nama ini sudah dipakai pembicara lain.' : ''))
@@ -117,18 +119,18 @@ export function AturPembicara({ dialog, simpan, tutup }: { dialog: IsiDialog; si
     e.preventDefault()
     setDiperiksa(true)
     if (galat.some(Boolean)) return
-    simpan({ speakers: nama.map((name) => ({ name })), turns: dialog.turns.map((g) => ({ ...g, speaker: daftar.findIndex((d) => d.asal === g.speaker) })) })
+    simpan({ speakers: nama.map((name, i) => ({ name, voice: daftar[i].voice })), turns: dialog.turns.map((g) => ({ ...g, speaker: daftar.findIndex((d) => d.asal === g.speaker) })) })
     tutup()
   }
   return (
     <Dialog judul="Pembicara" tutup={tutup}>
-      <p className="mb-4 text-teks-2">Nama hanya tampil di sini dan tidak ikut dibacakan. Semua pembicara memakai suara bawaan.</p>
+      <p className="mb-4 text-teks-2">Nama hanya tampil di sini dan tidak ikut dibacakan.</p>
       <form onSubmit={kirim} noValidate>
         <ul>
           {daftar.map((d, i) => {
             const dipakai = dialog.turns.filter((g) => g.speaker === d.asal).length
             return (
-              <li key={d.asal} className="mb-3 flex items-start gap-2">
+              <li key={d.asal} className="mb-4 flex flex-wrap items-start gap-x-2 gap-y-1">
                 <Isian
                   label={`Pembicara ${i + 1}`}
                   value={d.nama}
@@ -150,8 +152,9 @@ export function AturPembicara({ dialog, simpan, tutup }: { dialog: IsiDialog; si
           })}
         </ul>
         {daftar.length < maksPembicara && (
-          <Tombol onClick={() => setDaftar([...daftar, { nama: `Pembicara ${daftar.length + 1}`, asal: Math.max(...daftar.map((d) => d.asal), dialog.speakers.length - 1) + 1 }])} className="-ml-2 px-2! font-semibold text-aksen">
-            + Tambah pembicara
+          <Tombol onClick={() => setDaftar([...daftar, { nama: `Pembicara ${daftar.length + 1}`, voice: undefined, asal: Math.max(...daftar.map((d) => d.asal), dialog.speakers.length - 1) + 1 }])} garis className="px-3.5!">
+            <Plus className="size-4" aria-hidden />
+            Tambah pembicara
           </Tombol>
         )}
         <div className="mt-5 flex justify-end gap-2">

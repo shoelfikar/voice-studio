@@ -89,7 +89,7 @@ test('membuat audio dari teks di layar, lalu menampilkan hasilnya tanpa menimpa 
   await page.getByRole('button', { name: 'Buat audio (3 request)' }).last().click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   expect(s.kirim).toEqual([s.n.segments.map((b) => b.id)])
-  await expect(page.getByText('Sisa 17 request')).toBeVisible()
+  await expect(page.getByText('Sisa 17 request').filter({ visible: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Membuat audio…' })).toBeVisible()
 
   s.n.segments = s.n.segments.map((b, i) => (i === 1 ? { ...b, status: 'gagal', error: 'tanpa_jawaban' } : { ...b, status: 'selesai', ready: true, audio: `t${i}` }))
@@ -136,6 +136,9 @@ test('sesi berakhir saat menulis: teksnya kembali setelah masuk lagi', async ({ 
   await expect.poll(() => s.n.body).toBe('Satu dua.')
 })
 
+const bukaLaci = async (page: Page) => {
+  if (page.viewportSize()!.width === 360) await page.getByRole('button', { name: 'Menu', exact: true }).click()
+}
 const bukaDaftar = async (page: Page) => {
   if (page.viewportSize()!.width === 360) await page.getByRole('button', { name: /^\d+ dari \d+$/ }).click()
 }
@@ -157,9 +160,9 @@ test('memutar bagian, berpindah, lalu menjeda', async ({ page }) => {
 
 test('sorotan mengikuti audio, klik kata melompat, dan bagian yang belum jadi dilewati', async ({ page }) => {
   const n = naskah([bagian('selesai'), bagian('gagal'), bagian('selesai', 'Satu dua tiga empat lima enam tujuh delapan sembilan sepuluh sebelas duabelas tigabelas empatbelas.')])
-  // "siapa" menyala 1,5 detik, cukup lama untuk teramati di komputer yang sibuk.
+  // "siapa" dan "yang" menyala sekitar 1,4 detik, cukup lama untuk teramati di komputer yang sibuk.
   const kata = rincian(n.segments[0].text)
-  kata.words = kata.words!.map((w, i) => (i > 6 ? { ...w, start: w.start + 1 } : w))
+  kata.words = kata.words!.map((w, i) => ({ ...w, start: w.start + (i > 7 ? 1.9 : i > 6 ? 1 : 0) }))
   await tiru(page, { ...studio(n), [`GET /takes/${n.segments[0].audio}`]: { isi: kata } })
   await page.goto('/')
   await page.getByRole('button', { name: 'Putar', exact: true }).click()
@@ -272,7 +275,7 @@ test('menyunting dialog: giliran, pembicara, dan tag', async ({ page }) => {
     return r.fulfill({ json: dialog([], { dialog: kirim.at(-1)!.dialog }) })
   })
   await page.goto('/')
-  await page.getByRole('button', { name: '+ Tambah giliran' }).click()
+  await page.getByRole('button', { name: 'Tambah giliran' }).click()
   const empat = page.getByLabel('Teks giliran 4')
   await expect(empat).toBeFocused()
   await expect(page.getByLabel('Pembicara giliran 4')).toHaveValue('1') // bergantian: Raka, Sinta, Raka, Sinta
@@ -289,7 +292,7 @@ test('menyunting dialog: giliran, pembicara, dan tag', async ({ page }) => {
 
   await page.getByRole('button', { name: 'Pembicara: 2' }).click()
   await page.getByLabel('Pembicara 1', { exact: true }).fill('Bima')
-  await page.getByRole('button', { name: '+ Tambah pembicara' }).click()
+  await page.getByRole('button', { name: 'Tambah pembicara' }).click()
   await page.getByRole('button', { name: 'Simpan' }).click()
   await page.getByLabel('Pembicara giliran 1').selectOption('Pembicara 3')
   await expect
@@ -315,17 +318,87 @@ test('membuka naskah dari riwayat, dan memuat ulang tetap di naskah itu', async 
   const m = naskah([bagian('selesai', 'Naskah kedua.')], { id: 'm', title: 'Kedua' })
   await tiru(page, { ...studio(naskah([bagian('belum', 'Naskah pertama.')])), 'GET /scripts': { isi: ['n', 'm'].map((id) => ({ id, title: id, mode: 'narasi', updated_at: '2026-12-24T03:00:00Z' })) }, 'GET /scripts/m': { isi: m } })
   await page.goto('/riwayat')
-  await page.getByRole('link', { name: /^m/ }).click()
+  await page.getByRole('link', { name: /^m.*Narasi/ }).click()
   const isi = page.getByLabel('Isi naskah')
   await expect(isi).toHaveValue('Naskah kedua.')
   await page.reload()
   await expect(isi).toHaveValue('Naskah kedua.')
-  await page.getByRole('button', { name: /^Naskah:/ }).click()
-  await page.getByRole('button', { name: 'n', exact: true }).click()
+  await bukaLaci(page)
+  await page.getByRole('link', { name: 'n', exact: true }).click()
   await expect(isi).toHaveValue('Naskah pertama.')
   expect(new URL(page.url()).pathname).toBe('/naskah/n')
   await page.goBack()
   await expect(page.getByRole('heading', { name: 'Riwayat' })).toBeVisible()
+})
+
+test('membuka naskah lain dari sidebar menyimpan suntingan dulu, dan permintaan terakhir yang dipakai', async ({ page }) => {
+  const isi = page.getByLabel('Isi naskah')
+  const kirim: string[] = []
+  const lain = (id: string) => naskah([bagian('belum', `Naskah ${id}.`)], { id, title: id })
+  await tiru(page, { ...studio(lain('a')), 'GET /scripts': { isi: ['a', 'b', 'c'].map(lain) }, 'GET /scripts/c': { isi: lain('c') } })
+  await page.route('**/api/scripts/a', (route) => {
+    if (route.request().method() !== 'PUT') return route.fallback()
+    kirim.push(route.request().postDataJSON().body)
+    return route.fulfill({ json: naskah([bagian('belum', kirim.at(-1))], { id: 'a', title: 'a' }) })
+  })
+  let lepasB = () => {}
+  await page.route('**/api/scripts/b', async (route) => {
+    await new Promise<void>((r) => (lepasB = r))
+    await route.fulfill({ json: lain('b') })
+  })
+  await page.goto('/')
+  await isi.fill('Naskah a, disunting.')
+  const buka = async (nama: string) => {
+    await bukaLaci(page)
+    await page.getByRole('link', { name: nama, exact: true }).click()
+  }
+  const mintaB = page.waitForRequest('**/api/scripts/b')
+  await buka('b')
+  await mintaB
+  expect(kirim).toEqual(['Naskah a, disunting.'])
+  await buka('c')
+  await expect(isi).toHaveValue('Naskah c.')
+  const jawabB = page.waitForResponse('**/api/scripts/b')
+  lepasB()
+  await jawabB
+  await page.waitForTimeout(100)
+  await expect(isi).toHaveValue('Naskah c.')
+  expect(new URL(page.url()).pathname).toBe('/naskah/c')
+})
+
+test('naskah baru dari halaman lain, tanpa membuka naskah lama', async ({ page }) => {
+  const kirim: string[] = []
+  await tiru(page, studio(naskah([bagian('belum', 'Lama.')])))
+  await page.route('**/api/scripts', (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    kirim.push(route.request().postDataJSON().body)
+    return route.fulfill({ json: naskah([bagian('belum', kirim.at(-1))], { id: 'baru', title: kirim.at(-1) }) })
+  })
+  await page.goto('/riwayat')
+  await expect(page.getByRole('heading', { name: 'Riwayat' })).toBeVisible()
+  await bukaLaci(page)
+  await page.getByRole('button', { name: 'Naskah baru' }).click()
+  await page.getByRole('link', { name: /^Narasi/ }).last().click()
+  await expect(page.getByLabel('Isi naskah')).toHaveValue('')
+  await page.getByLabel('Isi naskah').fill('Pertama kali.')
+  await expect.poll(() => new URL(page.url()).pathname).toBe('/naskah/baru')
+  await expect(page.getByRole('heading', { name: 'Pertama kali.' })).toBeVisible()
+  await expect(page.getByLabel('Isi naskah')).toBeFocused()
+  expect(kirim).toEqual(['Pertama kali.'])
+})
+
+test('sidebar dan daftar bagian yang ditutup tetap tertutup setelah dimuat ulang', async ({ page }) => {
+  test.skip(page.viewportSize()!.width === 360, 'hanya ada di laptop')
+  await tiru(page, studio(naskah([bagian('gagal')])))
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Ciutkan sidebar' }).click()
+  await page.getByRole('button', { name: '0 dari 1 bagian selesai' }).click()
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Lebarkan sidebar' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Riwayat' })).toBeVisible()
+  await expect(page.getByLabel('Daftar bagian')).toBeHidden()
+  await page.getByRole('button', { name: '1 gagal' }).click()
+  await expect(page.getByLabel('Daftar bagian')).toBeVisible()
 })
 
 test('suntingan yang belum tersimpan ikut tersimpan saat pindah ke Riwayat', async ({ page }) => {
@@ -336,4 +409,22 @@ test('suntingan yang belum tersimpan ikut tersimpan saat pindah ke Riwayat', asy
   await expect.poll(() => s.n.body).toBe('Satu dua.')
   await page.goBack()
   await expect(page.getByLabel('Isi naskah')).toHaveValue('Satu dua.')
+})
+
+test('tombol Buat audio tetap dekat naskah, dan naskah panjang bergulir di atasnya', async ({ page }) => {
+  test.skip(page.viewportSize()!.width === 360, 'di ponsel tombolnya selalu di bawah, dekat ibu jari')
+  await server(page, 'Halo.')
+  const isi = page.getByLabel('Isi naskah')
+  const tombol = page.getByRole('button', { name: /^Buat audio/ })
+  const atas = async () => (await tombol.boundingBox())!.y
+  const pendek = await atas()
+  expect(pendek).toBeLessThan(300)
+  await isi.fill(Array.from({ length: 6 }, () => 'Satu baris.').join('\n\n'))
+  expect(await atas()).toBeGreaterThan(pendek) // turun mengikuti teks
+  await isi.fill(Array.from({ length: 80 }, () => 'Satu baris.').join('\n\n'))
+  await expect(tombol).toBeInViewport({ ratio: 1 })
+  const kotak = (await isi.boundingBox())!
+  expect((await atas()) - (kotak.y + kotak.height)).toBeLessThan(10)
+  await isi.press('ControlOrMeta+End')
+  expect(await isi.evaluate((e: HTMLTextAreaElement) => [e.scrollTop > 0, e.previousElementSibling!.scrollTop === e.scrollTop])).toEqual([true, true])
 })

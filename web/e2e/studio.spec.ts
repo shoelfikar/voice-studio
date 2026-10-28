@@ -411,6 +411,23 @@ test('suntingan yang belum tersimpan ikut tersimpan saat pindah ke Riwayat', asy
   await expect(page.getByLabel('Isi naskah')).toHaveValue('Satu dua.')
 })
 
+test('admin mencari dan menambah suara', async ({ page }) => {
+  const suara = { id: 'x', name: 'Narator Berita', gender: 'male', description: '' }
+  await tiru(page, { ...masuk, 'GET /voices': { isi: [] }, 'GET /admin/users': { isi: [] }, 'GET /admin/quota': { isi: { account: null, held: '' } }, 'GET /admin/library': { isi: { items: [suara], more: false } }, 'POST /admin/voices': { isi: [suara] } })
+  await page.goto('/admin')
+  await page.getByRole('button', { name: 'Tambah suara' }).click()
+  await page.getByLabel('Cari nama suara').fill('narator')
+  const cari = page.waitForRequest((r) => r.url().includes('/admin/library?q=narator&'))
+  await page.keyboard.press('Enter')
+  await cari
+  const tambah = page.waitForRequest((r) => r.method() === 'POST')
+  await page.getByRole('button', { name: 'Tambah: Narator Berita' }).click()
+  expect((await tambah).postDataJSON()).toEqual({ id: 'x' })
+  await expect(page.getByRole('button', { name: 'Ditambahkan: Narator Berita' })).toBeDisabled()
+  await page.getByRole('button', { name: 'Selesai' }).click()
+  await expect(page.getByLabel('Suara tim').getByText('Narator Berita')).toBeVisible()
+})
+
 test('tombol Buat audio tetap dekat naskah, dan naskah panjang bergulir di atasnya', async ({ page }) => {
   test.skip(page.viewportSize()!.width === 360, 'di ponsel tombolnya selalu di bawah, dekat ibu jari')
   await server(page, 'Halo.')

@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import type { KuotaAkun } from '../src/api'
 import { contoh } from '../src/naskah'
-import { akun, bagian, dialog, galat, isiDialog, masuk, naskah, rincian, saya, studio, tiru, type Jawab } from './tiru'
+import { akun, bagian, dialog, galat, isiDialog, masuk, naskah, rincian, saya, studio, suaraTim, tiru, type Jawab } from './tiru'
 
 // Setiap fase menambahkan layar dan state-nya ke daftar ini.
 
@@ -26,7 +26,7 @@ async function periksa(page: Page) {
 }
 
 const kuota = (isi: Partial<KuotaAkun> = {}): Jawab => ({ isi: { account: { limit: 1000, used: 31 }, held: '', ...isi } })
-const admin = { ...masuk, 'GET /admin/users': { isi: tim }, 'GET /admin/quota': kuota() }
+const admin = { ...masuk, 'GET /voices': { isi: [] }, 'GET /admin/users': { isi: tim }, 'GET /admin/quota': kuota() }
 
 const sebagian = naskah([bagian('selesai'), bagian('gagal'), bagian('dibuat'), bagian('antre'), bagian('belum'), bagian('belum'), bagian('berubah')])
 const semua = naskah([...sebagian.segments, ...Array.from({ length: 20 }, () => bagian('selesai'))])
@@ -38,6 +38,8 @@ const versi = (() => {
   const isi = [v('v1', b.text, 1.2, 6100), v('v2', b.text.replace('menunggu', 'pulang'), 1, 7300), v(b.audio, b.text, 1, 7400)]
   return { ...studio(naskah([b])), [`GET /segments/${b.id}/takes`]: { isi }, 'GET /takes/v1': { isi: rincian(b.text) }, 'GET /takes/v2': { isi: rincian(b.text) } }
 })()
+const hasilCari = { items: [{ ...suaraTim[0], description: 'Suara perempuan muda yang tenang untuk cerita dan materi belajar' }, { id: 'x', name: 'Narator Berita', gender: '', description: '' }], more: true }
+const cariSuara = { ...admin, 'GET /voices': { isi: suaraTim }, 'GET /admin/library': { isi: hasilCari } }
 const riwayat = [
   { id: 'n', title: 'Mercusuar', mode: 'dialog', updated_at: '2026-12-24T03:00:00Z' },
   { id: 'm', title: 'Judul naskah yang sangat panjang sampai tidak muat di layar ponsel', mode: 'narasi', updated_at: '2025-11-02T03:00:00Z' },
@@ -322,6 +324,45 @@ const layar: Record<string, { alamat?: string; api: Record<string, Jawab | 'gant
       await p.getByRole('button', { name: 'Hapus' }).click()
       await p.getByRole('button', { name: 'Hapus akun' }).click()
       await expect(p.getByRole('alert')).toContainText('Server gagal')
+    },
+  },
+  'admin, suara': { alamat: '/admin', api: cariSuara, lalu: (p) => expect(p.getByRole('button', { name: 'Hapus Wanita Indonesia' })).toBeVisible() },
+  'admin, suara gagal dimuat': {
+    alamat: '/admin',
+    api: { ...admin, 'GET /voices': galat(500, 'server', 'Server gagal memproses permintaan ini. Coba lagi.') },
+    lalu: (p) => expect(p.getByRole('alert')).toContainText('Server gagal'),
+  },
+  'admin, hapus suara': {
+    alamat: '/admin',
+    api: cariSuara,
+    lalu: async (p) => {
+      await p.getByRole('button', { name: 'Hapus Wanita Indonesia' }).click()
+      await expect(p.getByRole('button', { name: 'Hapus suara' })).toBeInViewport({ ratio: 1 })
+    },
+  },
+  'admin, cari suara': {
+    alamat: '/admin',
+    api: cariSuara,
+    lalu: async (p) => {
+      await p.getByRole('button', { name: 'Tambah suara' }).click()
+      await expect(p.getByRole('button', { name: 'Ditambahkan: Wanita Indonesia' })).toBeDisabled()
+      await expect(p.getByRole('button', { name: 'Tambah: Narator Berita' })).toBeEnabled()
+    },
+  },
+  'admin, cari suara tanpa hasil': {
+    alamat: '/admin',
+    api: { ...cariSuara, 'GET /admin/library': { isi: { items: [], more: false } } },
+    lalu: async (p) => {
+      await p.getByRole('button', { name: 'Tambah suara' }).click()
+      await expect(p.getByText('Tidak ada suara yang cocok.')).toBeVisible()
+    },
+  },
+  'admin, cari suara gagal': {
+    alamat: '/admin',
+    api: { ...cariSuara, 'GET /admin/library': galat(502, 'pustaka', 'Pustaka Fish Audio tidak bisa dihubungi. Coba lagi sebentar lagi.') },
+    lalu: async (p) => {
+      await p.getByRole('button', { name: 'Tambah suara' }).click()
+      await expect(p.getByRole('dialog').getByRole('alert')).toContainText('Pustaka Fish Audio')
     },
   },
   'admin, password awal': {

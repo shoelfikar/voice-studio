@@ -2,6 +2,7 @@ import type { Page, Route } from '@playwright/test'
 import type { Akun } from '../src/api'
 import { teksBaca, type Bagian, type Dialog, type Naskah } from '../src/naskah'
 import type { Rincian } from '../src/pemutar'
+import type { Suara } from '../src/suara'
 
 export const akun = (id: number, username: string, isi: Partial<Akun> = {}): Akun => ({ id, username, is_admin: false, must_change_password: false, daily_limit: 20, disabled: false, used: 0, ...isi })
 export const saya = akun(1, 'raka', { is_admin: true, used: 11 })
@@ -37,6 +38,7 @@ export async function tiru(page: Page, jawaban: Record<string, Jawab | 'gantung'
     const r = route.request()
     const jalur = new URL(r.url()).pathname.replace('/api', '')
     const j = jawaban[`${r.method()} ${jalur}`]
+    if (/^\/(admin\/library|voices)\/\w+\/sample$/.test(jalur) && !j) return kirimAudio(route, 3)
     if (!j && /^\/takes\/\w+\/audio$/.test(jalur)) return kirimAudio(route, 7.4)
     if (j === 'gantung') return
     if (!j) return route.abort()
@@ -44,7 +46,11 @@ export async function tiru(page: Page, jawaban: Record<string, Jawab | 'gantung'
   })
 }
 
-export const masuk = { 'GET /me': { isi: saya } }
+export const suaraTim: Suara[] = [
+  { id: 'w1', name: 'Wanita Indonesia', gender: 'female' },
+  { id: 'p1', name: 'Pria dengan nama suara yang panjang sekali', gender: 'male' },
+]
+export const masuk = { 'GET /me': { isi: saya }, 'GET /voices': { isi: suaraTim } }
 
 let nomor = 0
 const alasan: Partial<Record<Bagian['status'], string>> = { gagal: 'layanan', tertahan: 'jatah_pribadi' }

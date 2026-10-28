@@ -6,6 +6,7 @@ import { Konfirmasi } from '../components/dasar/Konfirmasi'
 import { kelasIsiMenu, Menu } from '../components/dasar/Menu'
 import { Status } from '../components/dasar/Status'
 import { Tombol } from '../components/dasar/Tombol'
+import { SuaraTim } from '../components/SuaraTim'
 
 type Buka = { apa: 'buat' } | { apa: 'password'; username: string; password: string } | { apa: 'reset' | 'hapus'; akun: Akun }
 
@@ -35,7 +36,7 @@ export function Admin({ saya, berubah }: { saya: Akun; berubah: () => Promise<vo
   const ubah = async (akun: Akun, isi: object) => {
     const r = await api<{ user: Akun; password?: string }>('PATCH', `/admin/users/${akun.id}`, isi)
     setDaftar((d) => d?.map((a) => (a.id === akun.id ? r.user : a)))
-    if (akun.id === saya.id) await berubah() // sisa jatah di header
+    if (akun.id === saya.id) await berubah() // sisa jatah di sidebar
     return r
   }
 
@@ -79,6 +80,8 @@ export function Admin({ saya, berubah }: { saya: Akun; berubah: () => Promise<vo
           {daftar?.length === 1 && <p className="py-6 text-teks-2">Baru ada akunmu di sini. Buat akun untuk timmu.</p>}
         </>
       )}
+
+      <SuaraTim />
 
       {buka?.apa === 'buat' && (
         <BuatAkun

@@ -67,13 +67,13 @@ export function BandingVersi({ bagian, urutan, nomor, dipakai, tutup }: Props) {
       <audio {...suara.sifat} />
       {!versi && !galat && <p role="status">Memuat versi…</p>}
       {versi && (
-        <fieldset className="lebar:grid lebar:grid-cols-2 lebar:gap-x-4">
+        <fieldset className="grid gap-2 pb-4 lebar:grid-cols-2">
           <legend className="sr-only">Versi yang didengarkan</legend>
           {versi.map((v, i) => (
-            <label key={v.id} className={`flex cursor-pointer gap-3 border-t border-garis p-3 ${v.id === dipilih ? 'bg-aksen-lembut' : 'hover:bg-angkat'}`}>
+            <label key={v.id} className={`flex cursor-pointer gap-3 rounded-kontrol border p-3 ${v.id === dipilih ? 'border-aksen bg-latar' : 'border-garis hover:bg-angkat'}`}>
               <input type="radio" name="versi" checked={v.id === dipilih} onChange={() => pilih(v)} className="mt-1 size-4 shrink-0 accent-aksen" />
               <span className="min-w-0">
-                <span className="block font-semibold">
+                <span className="block font-medium">
                   Versi {versi.length - i}
                   {v.id === bagian.audio && ', dipakai'}
                 </span>

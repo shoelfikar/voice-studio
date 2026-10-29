@@ -2,15 +2,16 @@ import { useEffect, useMemo, useState } from 'react'
 import { api, pesan } from '../api'
 import type { Bagian, Naskah, Versi } from '../naskah'
 import { jam } from '../pemutar'
+import { warnaSuara } from '../suara'
 import { useRincian, useSuara } from '../usePemutar'
 import { Dialog } from './dasar/Dialog'
 import { Tombol } from './dasar/Tombol'
 import { Pita, TombolPutar } from './Pemutar'
 
-type Props = { bagian: Bagian; nomor: number; dipakai: (n: Naskah) => void; tutup: () => void }
+type Props = { bagian: Bagian; urutan: (b: Bagian) => number; nomor: number; dipakai: (n: Naskah) => void; tutup: () => void }
 
 /** Semua versi satu bagian dengan satu pemutar. Berpindah versi mempertahankan posisi putar. */
-export function BandingVersi({ bagian, nomor, dipakai, tutup }: Props) {
+export function BandingVersi({ bagian, urutan, nomor, dipakai, tutup }: Props) {
   const [versi, setVersi] = useState<Versi[]>()
   const [dipilih, setDipilih] = useState('')
   const [sebelum, setSebelum] = useState('') // versi yang terakhir didengar selain yang dipilih
@@ -66,13 +67,13 @@ export function BandingVersi({ bagian, nomor, dipakai, tutup }: Props) {
       <audio {...suara.sifat} />
       {!versi && !galat && <p role="status">Memuat versi…</p>}
       {versi && (
-        <fieldset className="lebar:grid lebar:grid-cols-2 lebar:gap-x-4">
+        <fieldset className="grid gap-2 pb-4 lebar:grid-cols-2">
           <legend className="sr-only">Versi yang didengarkan</legend>
           {versi.map((v, i) => (
-            <label key={v.id} className={`flex cursor-pointer gap-3 border-t border-garis p-3 ${v.id === dipilih ? 'bg-aksen-lembut' : 'hover:bg-angkat'}`}>
+            <label key={v.id} className={`flex cursor-pointer gap-3 rounded-kontrol border p-3 ${v.id === dipilih ? 'border-aksen bg-latar' : 'border-garis hover:bg-angkat'}`}>
               <input type="radio" name="versi" checked={v.id === dipilih} onChange={() => pilih(v)} className="mt-1 size-4 shrink-0 accent-aksen" />
               <span className="min-w-0">
-                <span className="block font-semibold">
+                <span className="block font-medium">
                   Versi {versi.length - i}
                   {v.id === bagian.audio && ', dipakai'}
                 </span>
@@ -80,6 +81,7 @@ export function BandingVersi({ bagian, nomor, dipakai, tutup }: Props) {
                   {v.voice_name}, {v.speed.toLocaleString('id-ID', { minimumFractionDigits: 1 })}×, {jam(v.duration_ms / 1000)}
                 </span>
                 {v.text !== bagian.text && <span className="block text-kecil text-tahan">Teksnya berbeda dari naskah sekarang</span>}
+                {(v.voice ?? '') !== (bagian.voice ?? '') && <span className="block text-kecil text-tahan">Suaranya berbeda dari naskah sekarang</span>}
                 <span className="mt-1 block wrap-anywhere whitespace-pre-wrap">{v.text}</span>
               </span>
             </label>
@@ -94,9 +96,10 @@ export function BandingVersi({ bagian, nomor, dipakai, tutup }: Props) {
         )}
         {kini && (
           <div className="flex items-center gap-2">
-            <TombolPutar main={suara.main} label={suara.main ? 'Jeda' : 'Putar'} onClick={putar} />
+            <TombolPutar main={suara.main} label={suara.main ? 'Jeda' : 'Putar'} onClick={putar} utama className={warnaSuara(urutan(bagian))} />
             <Pita
               bagian={pita}
+              urutan={urutan}
               suara={suara}
               kini={kini.id}
               speed={1}

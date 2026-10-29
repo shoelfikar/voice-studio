@@ -271,6 +271,7 @@ func TestKegagalan(t *testing.T) {
 		{store.FailedService, 0, func(context.Context, int) (*http.Response, error) {
 			return fixture(400, "400_audio_terlalu_besar.json"), nil
 		}},
+		{store.FailedVoice, 0, func(context.Context, int) (*http.Response, error) { return fixture(400, "400_suara_hilang.json"), nil }},
 		{store.FailedService, 2, func(context.Context, int) (*http.Response, error) { return fixture(200, "504_tts.json"), nil }},
 		{store.FailedService, 2, func(context.Context, int) (*http.Response, error) { return nil, errors.New("connection reset") }},
 		{store.FailedNoAnswer, 2, func(ctx context.Context, _ int) (*http.Response, error) {
@@ -290,6 +291,33 @@ func TestKegagalan(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSuaraDikirim(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var body []byte
+		e := start(t, 0, nil)
+		e.stop()
+		if err := e.st.AddLibraryVoice(store.LibraryVoice{ID: "fish-1", Name: "Wanita"}); err != nil {
+			t.Fatal(err)
+		}
+		e.exec("INSERT INTO segments (id, script_id, position, text, voice) VALUES ('x', 's', 0, 'Halo', 'fish-1')")
+		if err := e.st.Enqueue(e.user, "s", []string{"x"}); err != nil {
+			t.Fatal(err)
+		}
+		q := New(e.st, openrouter.New("k").WithTransport(transport(func(r *http.Request) (*http.Response, error) {
+			body, _ = io.ReadAll(r.Body)
+			return ok()
+		})))
+		ctx, cancel := context.WithCancel(t.Context())
+		go q.Run(ctx)
+		time.Sleep(time.Minute)
+		cancel()
+		synctest.Wait()
+		if !bytes.Contains(body, []byte(`"voice":"fish-1"`)) {
+			t.Errorf("isi request: %s", body)
+		}
+	})
 }
 
 func TestBerhentiSaatDibuat(t *testing.T) {

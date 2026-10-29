@@ -21,7 +21,7 @@ export function Kotak({ area, teks, ubah, masalah, label, petunjuk, tumbuh }: Ko
   const kelas = tumbuh ? 'lapis-giliran' : 'lapis-naskah'
   return (
     <>
-      <div ref={lapisan} aria-hidden className={`${kelas} pointer-events-none text-transparent`}>
+      <div ref={lapisan} aria-hidden className={`${kelas} ${tumbuh ? '' : 'lebar:relative lebar:h-auto lebar:min-h-0 lebar:flex-auto'} pointer-events-none text-transparent`}>
         {potongan.map((p, i) => (
           <span key={i} className={`${p.tag ? 'rounded-tag bg-cue-latar' : ''} ${p.salah ? 'underline decoration-gagal decoration-wavy decoration-2 underline-offset-4' : ''}`}>
             {p.teks}
@@ -50,7 +50,7 @@ export function Kotak({ area, teks, ubah, masalah, label, petunjuk, tumbuh }: Ko
 
 export const DaftarMasalah = ({ masalah }: { masalah: Masalah[] }) =>
   masalah.length > 0 && (
-    <ul id="masalah-naskah" className="max-h-24 shrink-0 overflow-y-auto border-t border-garis bg-gagal-latar px-4 py-2 text-kecil">
+    <ul id="masalah-naskah" className="mx-2 mb-2 max-h-24 shrink-0 overflow-y-auto rounded-kontrol bg-gagal-latar px-3 py-2 text-kecil">
       {masalah.map((m, i) => (
         <li key={i}>{teksMasalah(m)}</li>
       ))}
@@ -63,8 +63,8 @@ const tanpaMasalah: Masalah[] = []
 /** `selaras` berarti posisi masalah cocok dengan teks yang tampil. */
 export function EditorNaskah({ area, teks, ubah, masalah, selaras, className }: Props) {
   return (
-    <section aria-label="Naskah" className={`flex min-h-0 flex-col overflow-hidden [grid-area:editor] ${className}`}>
-      <div className="relative min-h-0 w-full max-w-naskah flex-1">
+    <section aria-label="Naskah" className={`flex min-h-0 flex-col overflow-hidden [grid-area:editor] lebar:min-h-48 ${className}`}>
+      <div className="relative min-h-0 flex-1 lebar:flex lebar:flex-auto lebar:flex-col">
         <Kotak area={area} teks={teks} ubah={ubah} masalah={selaras ? masalah : tanpaMasalah} label="Isi naskah" petunjuk="Tulis atau tempel naskahmu di sini." />
       </div>
       <DaftarMasalah masalah={masalah} />

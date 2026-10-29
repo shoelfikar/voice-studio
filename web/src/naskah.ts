@@ -1,20 +1,20 @@
 export type StatusBagian = 'belum' | 'berubah' | 'antre' | 'dibuat' | 'selesai' | 'gagal' | 'tertahan'
-/** ready berarti audio terpilih cocok dengan teksnya, juga saat versi barunya sedang dibuat. */
-export type Bagian = { id: string; text: string; speaker: string; status: StatusBagian; error: string; audio: string; ready: boolean; versions: number; duration_ms: number }
+/** ready berarti audio terpilih cocok dengan teks dan suaranya, juga saat versi barunya sedang dibuat. */
+export type Bagian = { id: string; text: string; speaker: string; voice?: string; status: StatusBagian; error: string; audio: string; ready: boolean; versions: number; duration_ms: number }
 /** start dan end adalah posisi di naskah atau gilirannya; part dan turn dihitung mulai 0. */
 export type Masalah = { code: 'belum_ditutup' | 'tanpa_pembuka' | 'token_terlarang' | 'tanpa_kata'; tag: string; part: number; turn: number; start: number; end: number }
 export type Giliran = { speaker: number; text: string }
-export type Dialog = { speakers: { name: string }[]; turns: Giliran[] }
-/** Isi yang disunting: teks narasi di body, atau dialog. */
-export type Isi = { body: string; dialog?: Dialog; speed: number }
-export type Versi = { id: string; text: string; voice_name: string; speed: number; duration_ms: number }
-export type Naskah = { id: string; title: string; mode: 'narasi' | 'dialog'; body: string; dialog?: Dialog; speed: number; segments: Bagian[]; problems: Masalah[] }
+export type Dialog = { speakers: { name: string; voice?: string }[]; turns: Giliran[] }
+/** Isi yang disunting: teks dan suara narasi, atau dialog yang suaranya ada di tiap pembicara. */
+export type Isi = { body: string; voice?: string; dialog?: Dialog; speed: number }
+export type Versi = { id: string; text: string; voice?: string; voice_name: string; speed: number; duration_ms: number }
+export type Naskah = { id: string; title: string; updated_at: string; mode: 'narasi' | 'dialog'; body: string; voice?: string; dialog?: Dialog; speed: number; segments: Bagian[]; problems: Masalah[] }
 
 export const daftarTag = ['whisper', 'emphasis', 'soft', 'slow', 'fast', 'stress', 'forceful'] as const
 export const daftarEmosi = ['ceria', 'sedih', 'marah', 'berbisik', 'tenang', 'cemas', 'terkejut', 'tertawa']
 
 export const contohDialog: Dialog = {
-  speakers: [{ name: 'Raka' }, { name: 'Sinta' }],
+  speakers: [{ name: 'Raka', voice: '' }, { name: 'Sinta', voice: '' }], // voice diisi supaya sama persis dengan jawaban server
   turns: [
     { speaker: 0, text: '[cemas] Kamu yakin ayahmu lewat jalur timur?' },
     { speaker: 1, text: 'Yakin. Dia <emphasis>selalu</emphasis> lewat sana.' },
@@ -85,7 +85,7 @@ export function alasanUnduh(n: Naskah) {
   const belum = n.segments.filter((b) => !b.ready)
   if (n.segments.length === 0) return 'Naskah ini belum punya audio.'
   if (belum.length === 0) return ''
-  if (belum.every((b) => b.status === 'berubah')) return `Teks ${belum.length} bagian sudah berubah, jadi audionya tidak cocok lagi. Buat ulang dulu untuk mengunduh (${belum.length} request).`
+  if (belum.every((b) => b.status === 'berubah')) return `${belum.length} bagian sudah berubah, jadi audionya tidak cocok lagi. Buat ulang dulu untuk mengunduh (${belum.length} request).`
   return `Masih ada ${belum.length} bagian yang belum jadi. Selesaikan dulu untuk mengunduh.`
 }
 
@@ -110,6 +110,7 @@ export function teksMasalah({ code, tag, part }: Masalah) {
 }
 
 export const teksGagal: Record<string, string> = {
+  suara_hilang: 'Suaranya sudah dihapus dari Fish Audio. Pilih suara lain.',
   layanan: 'Fish Audio gagal membuat bagian ini.',
   tanpa_jawaban: 'Tidak ada jawaban setelah 2 menit.',
   tak_terhubung: 'Server tidak bisa menghubungi OpenRouter.',

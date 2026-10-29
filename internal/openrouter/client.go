@@ -44,6 +44,7 @@ type Error struct {
 	Status  int
 	Message string    // hanya untuk log
 	Minute  bool      // batas per menit, bukan harian
+	NoVoice bool      // suaranya sudah tidak ada di Fish
 	Reset   time.Time // kosong bila OpenRouter tidak mengirimnya
 }
 
@@ -61,19 +62,23 @@ type Speech struct {
 	Words []Word
 }
 
-// Speak membuat audio dengan suara bawaan Fish.
-func (c *Client) Speak(ctx context.Context, text string, speed float64) (Speech, error) {
-	return c.speak(ctx, speechModel, text, speed)
+// Speak membuat audio. voice adalah ID suara di pustaka Fish; kosong berarti suara bawaan.
+func (c *Client) Speak(ctx context.Context, text, voice string, speed float64) (Speech, error) {
+	return c.speak(ctx, speechModel, text, voice, speed)
 }
 
-func (c *Client) speak(ctx context.Context, model, text string, speed float64) (Speech, error) {
+func (c *Client) speak(ctx context.Context, model, text, voice string, speed float64) (Speech, error) {
 	if !strings.HasSuffix(model, ":free") {
 		return Speech{}, fmt.Errorf("%w: %s", errPaid, model)
 	}
-	body, err := json.Marshal(map[string]any{
+	in := map[string]any{
 		"model": model, "input": text, "speed": speed,
 		"response_format": "pcm", "timestamp_granularities": []string{"word"},
-	})
+	}
+	if voice != "" {
+		in["voice"] = voice
+	}
+	body, err := json.Marshal(in)
 	if err != nil {
 		return Speech{}, err
 	}
@@ -158,6 +163,7 @@ func readError(res *http.Response, body []byte) *Error {
 	json.Unmarshal(body, &in) // badan yang bukan JSON tetap menjadi Error berstatus
 	e := &Error{Status: res.StatusCode, Message: in.Error.Message}
 	e.Minute = e.Status == http.StatusTooManyRequests && in.Error.Metadata.LimitSource == "openrouter_free_tier_per_minute"
+	e.NoVoice = e.Status == http.StatusBadRequest && strings.Contains(e.Message, "Reference not found")
 	if ms, err := strconv.ParseInt(res.Header.Get("X-RateLimit-Reset"), 10, 64); err == nil {
 		e.Reset = time.UnixMilli(ms)
 	}

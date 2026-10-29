@@ -14,6 +14,7 @@ const (
 // Doc adalah isi satu naskah: teks narasi di Body, atau Dialog.
 type Doc struct {
 	Body   string  `json:"body"`
+	Voice  string  `json:"voice"` // suara narasi; kosong berarti suara bawaan
 	Dialog *Dialog `json:"dialog,omitempty"`
 }
 
@@ -23,7 +24,8 @@ type Dialog struct {
 }
 
 type Speaker struct {
-	Name string `json:"name"`
+	Name  string `json:"name"`
+	Voice string `json:"voice"`
 }
 
 type Turn struct {
@@ -65,6 +67,14 @@ func (d Doc) Speaker(turn int) string {
 		return ""
 	}
 	return d.Dialog.Speakers[d.Dialog.Turns[turn].Speaker].Name
+}
+
+// VoiceOf mengembalikan ID suara giliran ke-turn, atau "" untuk suara bawaan.
+func (d Doc) VoiceOf(turn int) string {
+	if d.Dialog == nil {
+		return d.Voice
+	}
+	return d.Dialog.Speakers[d.Dialog.Turns[turn].Speaker].Voice
 }
 
 // Split memecah tiap giliran sendiri-sendiri, jadi dua giliran tidak pernah menjadi satu request.

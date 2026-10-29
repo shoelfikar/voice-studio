@@ -1,27 +1,25 @@
-const rupa = {
-  aktif: { warna: 'text-selesai', teks: 'Aktif', gambar: 'M3 8.5l3.5 3.5L13 4.5' },
-  habis: { warna: 'text-tahan', teks: 'Jatah habis', gambar: 'M5.5 3.5v9M10.5 3.5v9' },
-  nonaktif: { warna: 'text-teks-2', teks: 'Nonaktif', gambar: 'M3.5 8h9' },
+import { Check, Circle, CircleAlert, LoaderCircle, Minus, Pause, Pencil, type LucideIcon } from 'lucide-react'
+
+const rupa: Record<string, { warna: string; teks: string; Gambar?: LucideIcon; gerak?: string }> = {
+  aktif: { warna: 'text-selesai', teks: 'Aktif', Gambar: Check },
+  habis: { warna: 'text-tahan', teks: 'Jatah habis', Gambar: Pause },
+  nonaktif: { warna: 'text-teks-2', teks: 'Nonaktif', Gambar: Minus },
   // Status bagian naskah
-  belum: { warna: 'text-teks-2', teks: 'Belum dibuat', gambar: '' },
-  berubah: { warna: 'text-tahan', teks: 'Teks berubah', gambar: 'M3 13l.8-3.2 7-7 2.4 2.4-7 7z' },
-  antre: { warna: 'text-teks-2', teks: 'Antre', gambar: 'M13 8A5 5 0 1 1 3 8a5 5 0 0 1 10 0z' },
-  dibuat: { warna: 'text-aksen', teks: 'Dibuat', gambar: 'M13 8A5 5 0 1 1 3 8a5 5 0 0 1 10 0zM8 3v10M10 4v8M12 6v4' },
-  selesai: { warna: 'text-selesai', teks: 'Selesai', gambar: 'M3 8.5l3.5 3.5L13 4.5' },
-  gagal: { warna: 'text-gagal', teks: 'Gagal', gambar: 'M8 3v6M8 12.5v.01' },
-  tertahan: { warna: 'text-tahan', teks: 'Tertahan', gambar: 'M5.5 3.5v9M10.5 3.5v9' },
+  belum: { warna: 'text-teks-2', teks: 'Belum dibuat' },
+  berubah: { warna: 'text-tahan', teks: 'Berubah', Gambar: Pencil },
+  antre: { warna: 'text-teks-2', teks: 'Antre', Gambar: Circle },
+  dibuat: { warna: 'text-teks', teks: 'Dibuat', Gambar: LoaderCircle, gerak: 'animate-spin' },
+  selesai: { warna: 'text-selesai', teks: 'Selesai', Gambar: Check },
+  gagal: { warna: 'text-gagal', teks: 'Gagal', Gambar: CircleAlert },
+  tertahan: { warna: 'text-tahan', teks: 'Tertahan', Gambar: Pause },
 }
 
 /** Ikon, kata, dan warna selalu tampil bersama, supaya status terbaca tanpa warna. */
-export function Status({ nilai }: { nilai: keyof typeof rupa }) {
-  const { warna, teks, gambar } = rupa[nilai]
+export function Status({ nilai }: { nilai: string }) {
+  const { warna, teks, Gambar, gerak = '' } = rupa[nilai]
   return (
     <span className={`inline-flex items-center gap-1 text-kecil ${warna}`}>
-      {gambar && (
-        <svg viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-          <path d={gambar} />
-        </svg>
-      )}
+      {Gambar && <Gambar className={`size-3.5 ${gerak}`} strokeWidth={2.25} aria-hidden />}
       {teks}
     </span>
   )

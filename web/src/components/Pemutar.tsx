@@ -1,33 +1,50 @@
+import { Pause, Play } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import type { Bagian } from '../naskah'
 import { batang, jam, susunan, susunPita, titikDi, titikPita, type Petak, type Rincian, type Titik } from '../pemutar'
+import { warnaSuara } from '../suara'
 import { useDetik, type Pemutar as Kendali, type Suara } from '../usePemutar'
-import { Ikon } from './dasar/Ikon'
 
-const tinggi = 32
+const tinggi = 40
 const tengah = tinggi / 2
 
-/** Garis yang menggambar satu bagian. Bentuknya berbeda tiap status, jadi terbaca tanpa warna. */
-function garis(p: Petak, r?: Rincian) {
-  if (p.ready) {
-    const n = Math.max(1, Math.floor(p.lebar / 4))
-    const jarak = p.lebar / n
-    return batang(r?.peaks ?? [], n)
-      .map((v, k) => {
-        const h = Math.max(1, Math.min(1, v * 1.5) * (tengah - 2)) // suara orang jarang mencapai puncak skala
-        return `M${(p.x + (k + 0.5) * jarak).toFixed(1)} ${(tengah - h).toFixed(1)}v${(2 * h).toFixed(1)}`
-      })
-      .join('')
-  }
-  const [a, b] = [p.x + 1, p.x + Math.max(1, p.lebar - 1)]
-  if (p.status === 'gagal') return `M${a} 5v${tinggi - 10}M${b} 5v${tinggi - 10}`
-  return `M${a} ${tengah}H${b}`
+/** Gelombang satu bagian yang sudah jadi. */
+function gelombang(p: Petak, r?: Rincian) {
+  const tepi = Math.min(6, p.lebar / 5)
+  const isi = p.lebar - 2 * tepi
+  const n = Math.max(1, Math.floor(isi / 3.5))
+  const jarak = isi / n
+  return batang(r?.peaks ?? [], n)
+    .map((v, k) => {
+      const h = Math.max(1, Math.min(1, v * 1.5) * (tengah - 7)) // suara orang jarang mencapai puncak skala
+      return `M${(p.x + tepi + (k + 0.5) * jarak).toFixed(1)} ${(tengah - h).toFixed(1)}v${(2 * h).toFixed(1)}`
+    })
+    .join('')
 }
-const putus = (p: Petak) => (p.ready || p.status === 'gagal' ? undefined : p.status === 'tertahan' ? '0 5' : '4 4')
-const warna = (p: Petak) => (p.ready ? 'text-batas' : p.status === 'gagal' ? 'text-gagal' : p.status === 'tertahan' ? 'text-tahan' : 'text-teks-2')
+
+const kosongan = { warna: 'stroke-batas', putus: '3 4', tanda: '' }
+const rupa: Partial<Record<Petak['status'], typeof kosongan>> = {
+  gagal: { warna: 'stroke-gagal fill-gagal-latar', putus: '', tanda: 'M0 -6v7M0 6v.01' },
+  tertahan: { warna: 'stroke-tahan', putus: '0 4', tanda: 'M-2.5 -4.5v9M2.5 -4.5v9' },
+}
+
+/** Kapsul satu bagian. Bentuknya berbeda tiap status, jadi terbaca tanpa warna. */
+function Kapsul({ p, aktif, warnanya }: { p: Petak; aktif: boolean; warnanya: string }) {
+  const kotak = { x: p.x + 0.75, y: 0.75, width: Math.max(1, p.lebar - 1.5), height: tinggi - 1.5, rx: Math.min(10, p.lebar / 2) }
+  if (p.ready) return <rect {...kotak} className={`fill-(--suara) stroke-none ${warnanya}`} fillOpacity={aktif ? 0.24 : 0.1} />
+  const { warna, putus, tanda } = rupa[p.status] ?? kosongan
+  return (
+    <g strokeWidth={1.5} className={warna}>
+      <rect {...kotak} strokeDasharray={putus} />
+      {tanda && p.lebar >= 12 && <path d={tanda} strokeWidth={2} transform={`translate(${p.x + p.lebar / 2} ${tengah})`} />}
+    </g>
+  )
+}
 
 type PitaProps = {
   bagian: Bagian[]
+  /** Urutan pembicara tiap bagian, untuk warnanya. */
+  urutan: (b: Bagian) => number
   suara: Suara
   /** Bagian yang sedang dibuka. */
   kini?: string
@@ -38,7 +55,7 @@ type PitaProps = {
 }
 
 /** Pita bagian: satu slider untuk seluruh naskah, dan lebar tiap bagian mengikuti panjangnya. */
-export function Pita({ bagian, suara, kini, speed, rincian, ke, label }: PitaProps) {
+export function Pita({ bagian, urutan, suara, kini, speed, rincian, ke, label }: PitaProps) {
   const wadah = useRef<HTMLDivElement>(null)
   const [lebar, setLebar] = useState(0)
   const [geser, setGeser] = useState<Titik>() // selama jari atau tetikus masih menekan
@@ -52,6 +69,7 @@ export function Pita({ bagian, suara, kini, speed, rincian, ke, label }: PitaPro
 
   const petak = useMemo(() => susunPita(bagian, lebar, speed), [bagian, lebar, speed])
   const ruas = useMemo(() => susunan(bagian), [bagian])
+  const warna = useMemo(() => new Map(bagian.map((b) => [b.id, warnaSuara(urutan(b))])), [bagian, urutan])
   const titik = geser ?? { id: kini ?? '', detik }
   const r = ruas.find((r) => r.id === titik.id)
   const p = petak.find((p) => p.id === titik.id)
@@ -70,11 +88,12 @@ export function Pita({ bagian, suara, kini, speed, rincian, ke, label }: PitaPro
   }
   // Selama diputar hanya jarumnya yang berubah di setiap bingkai layar; garisnya tidak dihitung ulang.
   const [semua, terputar] = useMemo(() => {
-    const gambar = (q: Petak, kelas: string) => (
-      <path key={q.id + q.audio} d={garis(q, rincian(q.audio))} strokeDasharray={putus(q)} className={`${kelas} ${q.ready && !adaSejakAwal.current.has(q.audio) ? 'origin-center animate-tumbuh' : ''}`} />
+    const gambar = (q: Petak, redup: boolean) => (
+      <path key={q.id + q.audio} d={gelombang(q, rincian(q.audio))} opacity={redup ? 0.45 : 1} className={`stroke-(--suara) ${warna.get(q.id)} ${adaSejakAwal.current.has(q.audio) ? '' : 'origin-center animate-tumbuh'}`} />
     )
-    return [petak.map((q) => gambar(q, warna(q))), petak.filter((q) => q.ready).map((q) => gambar(q, 'text-aksen'))]
-  }, [petak, rincian])
+    const siap = petak.filter((q) => q.ready)
+    return [siap.map((q) => gambar(q, true)), siap.map((q) => gambar(q, false))]
+  }, [petak, rincian, warna])
   return (
     <div
       ref={wadah}
@@ -102,9 +121,12 @@ export function Pita({ bagian, suara, kini, speed, rincian, ke, label }: PitaPro
     >
       {lebar > 0 && (
         <svg width={lebar} height={tinggi} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden className="overflow-visible">
+          {petak.map((q) => (
+            <Kapsul key={q.id} p={q} warnanya={warna.get(q.id)!} aktif={bagian.length > 1 && q.id === titik.id} />
+          ))}
           <g>{semua}</g>
           <g style={{ clipPath: `inset(0 ${lebar - jarum}px 0 0)` }}>{terputar}</g>
-          {r && <path d={`M${jarum} 0V${tinggi}`} className="text-aksen" />}
+          {r && <path d={`M${jarum} -1V${tinggi + 1}`} strokeWidth={2} className="text-aksen" />}
         </svg>
       )}
     </div>
@@ -112,33 +134,48 @@ export function Pita({ bagian, suara, kini, speed, rincian, ke, label }: PitaPro
 }
 
 /** Waktu dipisah dari pita supaya hanya teks ini yang digambar ulang di setiap bingkai layar. */
-function Waktu({ suara, awal }: { suara: Suara; awal: number }) {
-  return <span className="text-kecil tabular-nums">{jam(awal + useDetik(suara))}</span>
+function Waktu({ suara, awal, total }: { suara: Suara; awal: number; total: number }) {
+  return (
+    <span className="block text-kecil text-teks-2 tabular-nums">
+      <span className="text-teks">{jam(awal + useDetik(suara))}</span>
+      <span className="max-lebar:hidden"> / {jam(total)}</span>
+    </span>
+  )
 }
 
-export function TombolPutar({ main, label, onClick, disabled, className = '' }: { main: boolean; label: string; onClick: () => void; disabled?: boolean; className?: string }) {
+export function TombolPutar({ main, label, onClick, disabled, utama, className = '' }: { main: boolean; label: string; onClick: () => void; disabled?: boolean; utama?: boolean; className?: string }) {
+  const Gambar = main ? Pause : Play
   return (
     <button
       type="button"
       disabled={disabled}
       onClick={onClick}
       aria-label={label}
-      className={`inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-kontrol text-aksen hover:bg-angkat active:bg-aksen-lembut disabled:text-teks-2 ${className}`}
+      className={`inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-bulat ${utama ? 'bg-(--suara) text-di-suara hover:opacity-90 disabled:bg-angkat disabled:text-teks-2' : 'hover:bg-angkat active:bg-aksen-lembut'} ${className}`}
     >
-      <Ikon nama={main ? 'jeda' : 'putar'} />
+      <Gambar className={`size-4.5 ${main ? '' : 'translate-x-px'}`} fill="currentColor" strokeWidth={main ? 0 : 1.5} aria-hidden />
     </button>
   )
 }
 
-type Props = { bagian: Bagian[]; kendali: Kendali; speed: number; rincian: PitaProps['rincian']; putar: () => void; children: ReactNode; className: string }
+type Props = { bagian: Bagian[]; urutan: PitaProps['urutan']; kendali: Kendali; speed: number; rincian: PitaProps['rincian']; putar: () => void; children: ReactNode; className: string }
 
-export function Pemutar({ bagian, kendali, speed, rincian, putar, children, className }: Props) {
+export function Pemutar({ bagian, urutan, kendali, speed, rincian, putar, children, className }: Props) {
   const { suara, kini, ke } = kendali
+  const akhir = kendali.ruas.at(-1)
+  const dibuka = bagian.find((b) => b.id === kini?.id)
   return (
-    <section aria-label="Pemutar" className={`flex items-center gap-2 border-t border-garis bg-panel pr-4 pl-1 [grid-area:pemutar] lebar:pl-2 ${className}`}>
-      <TombolPutar main={suara.main} label={suara.main ? 'Jeda' : 'Putar'} onClick={putar} disabled={!kini} />
-      <Pita bagian={bagian} suara={suara} kini={kini?.id} speed={speed} rincian={rincian} ke={ke} label="Posisi putar" />
-      <Waktu suara={suara} awal={kini?.awal ?? 0} />
+    <section aria-label="Pemutar" className={`m-2 flex items-center gap-3 rounded-panel border border-garis bg-panel p-2 shadow-panel [grid-area:pemutar] max-lebar:mt-0 lebar:gap-4 lebar:p-3 ${className}`}>
+      <TombolPutar utama main={suara.main} label={suara.main ? 'Jeda' : 'Putar'} onClick={putar} disabled={!kini} className={warnaSuara(dibuka ? urutan(dibuka) : 0)} />
+      <div className="shrink-0 max-lebar:order-1 lebar:w-28">
+        {kini && (
+          <span className="block truncate font-medium max-lebar:hidden">
+            {dibuka?.speaker || `Bagian ${kini.nomor} dari ${bagian.length}`}
+          </span>
+        )}
+        <Waktu suara={suara} awal={kini?.awal ?? 0} total={akhir ? akhir.awal + akhir.detik : 0} />
+      </div>
+      <Pita bagian={bagian} urutan={urutan} suara={suara} kini={kini?.id} speed={speed} rincian={rincian} ke={ke} label="Posisi putar" />
       {children}
     </section>
   )

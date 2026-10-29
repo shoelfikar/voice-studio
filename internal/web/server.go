@@ -11,6 +11,7 @@ import (
 	"path"
 	"strings"
 
+	"studio-suara/internal/fish"
 	"studio-suara/internal/openrouter"
 	"studio-suara/internal/store"
 )
@@ -18,6 +19,7 @@ import (
 type Config struct {
 	Store         *store.Store
 	OpenRouter    *openrouter.Client
+	Fish          *fish.Client
 	UI            fs.FS  // isi web/dist
 	Wake          func() // memberi tahu antrean bahwa ada pekerjaan baru
 	SecureCookies bool
@@ -53,6 +55,12 @@ func New(c Config) (http.Handler, error) {
 	mux.HandleFunc("PUT /api/segments/{id}/selected-take", s.user(s.selectTake))
 	mux.HandleFunc("GET /api/takes/{id}", s.user(s.takeDetail))
 	mux.HandleFunc("GET /api/takes/{id}/audio", s.user(s.takeAudio))
+	mux.HandleFunc("GET /api/voices", s.user(s.listVoices))
+	mux.HandleFunc("GET /api/voices/{id}/sample", s.user(s.voiceSample))
+	mux.HandleFunc("GET /api/admin/library", s.admin(s.searchLibrary))
+	mux.HandleFunc("GET /api/admin/library/{id}/sample", s.admin(s.librarySample))
+	mux.HandleFunc("POST /api/admin/voices", s.admin(s.addVoice))
+	mux.HandleFunc("DELETE /api/admin/voices/{id}", s.admin(s.deleteVoice))
 	mux.HandleFunc("GET /api/admin/users", s.admin(s.listUsers))
 	mux.HandleFunc("POST /api/admin/users", s.admin(s.createUser))
 	mux.HandleFunc("PATCH /api/admin/users/{id}", s.admin(s.updateUser))

@@ -1,5 +1,5 @@
 // Command probe menjalankan eksperimen Fase 0 terhadap OpenRouter.
-// Pemakaian: go run ./cmd/probe kunci|e4|e5|e6|e7|e10|e10b|e10c|e8 ...
+// Pemakaian: go run ./cmd/probe kunci|e4|e5|e6|e7|e10|e10b|e10c|e8|e12 ...
 // Bahan uji dibuat dengan say dan ffmpeg, jadi alat ini hanya untuk komputer pengembang.
 package main
 
@@ -63,7 +63,7 @@ func main() {
 	if err = os.MkdirAll(filepath.Join(dir, "bahan"), 0o755); err != nil {
 		mati(err)
 	}
-	uji := map[string]func(){"kunci": kunci, "e4": e4, "e5": e5, "e6": e6, "e7": e7, "e10": e10, "e10b": e10b, "e10c": e10c, "e8": e8}
+	uji := map[string]func(){"kunci": kunci, "e4": e4, "e5": e5, "e6": e6, "e7": e7, "e10": e10, "e10b": e10b, "e10c": e10c, "e8": e8, "e12": e12}
 	for _, a := range os.Args[1:] {
 		f, ok := uji[a]
 		if !ok {
@@ -143,8 +143,16 @@ func atur() {
 }
 
 func suara(nama, teks, format string, speed float64) (audio, hasil) {
+	return suaraPustaka(nama, teks, format, speed, "")
+}
+
+func suaraPustaka(nama, teks, format string, speed float64, voice string) (audio, hasil) {
 	var a audio
-	b, _ := json.Marshal(map[string]any{"model": gratis(tts), "input": teks, "response_format": format, "speed": speed, "timestamp_granularities": []string{"word"}})
+	isi := map[string]any{"model": gratis(tts), "input": teks, "response_format": format, "speed": speed, "timestamp_granularities": []string{"word"}}
+	if voice != "" {
+		isi["voice"] = voice
+	}
+	b, _ := json.Marshal(isi)
 	h := minta(nama, "POST", "/audio/speech", "application/json", b)
 	if h.Status == 200 {
 		tulis(nama+".json", h.body)
@@ -311,6 +319,16 @@ func e10b() {
 		}
 	}
 	wg.Wait()
+}
+
+// e12 memakai dua suara dari pustaka publik Fish lewat parameter voice, dengan teks dan tag yang sama.
+func e12() {
+	for n, id := range map[string]string{"wanita": "8a62f569b9e54dda88dad8560635a4ad", "pria": "248cf6d6ff744c2ba09d379de5c118ae"} {
+		atur()
+		suaraPustaka("e12-"+n, "[ceria] Selamat pagi, semuanya. <slow>Hari ini kita membuka sebuah cerita lama.</slow>", "mp3", 1, id)
+	}
+	atur()
+	suaraPustaka("e12-hilang", "Halo.", "mp3", 1, "00000000000000000000000000000000") // jawaban untuk suara yang sudah dihapus
 }
 
 // e8 mengirim 30 request serentak untuk memicu batas per menit, lalu satu lagi setelah jeda.

@@ -34,6 +34,7 @@ const pasangan: [string, string, number][] = [
   ['teks', 'cue-latar', 4.5],
   ['cue', 'cue-latar', 4.5],
   ['cue', 'panel', 4.5],
+  ...[1, 2, 3, 4].flatMap((i): [string, string, number][] => [[`suara-${i}`, 'panel', 4.5], [`suara-${i}`, 'latar', 4.5], ['di-suara', `suara-${i}`, 4.5]]),
   ['gagal', 'gagal-latar', 4.5],
   ['teks', 'gagal-latar', 4.5],
   ['di-gagal', 'gagal', 4.5],
@@ -49,3 +50,8 @@ for (const [nama, tema] of Object.entries({ terang, gelap }))
   test.each(pasangan)(`tema ${nama}: %s di %s minimal %d:1`, (depan, latar, minimal) => {
     expect(kontras(tema[depan], tema[latar])).toBeGreaterThanOrEqual(minimal)
   })
+
+test('warna dasar dan aksen adalah abu netral', () => {
+  for (const tema of [terang, gelap])
+    for (const n of ['latar', 'panel', 'angkat', 'garis', 'batas', 'teks', 'teks-2', 'aksen', 'aksen-lembut', 'di-aksen']) expect(tema[n], n).toMatch(/^#(..)\1\1$/i)
+})

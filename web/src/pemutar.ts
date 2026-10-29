@@ -67,7 +67,8 @@ export type Petak = { id: string; status: Bagian['status']; audio: string; ready
 export function susunPita(bagian: Bagian[], lebar: number, speed: number): Petak[] {
   const bobot = bagian.map((b) => (b.ready ? b.duration_ms : (tanpaTag(b.text).length * 72) / speed) || 1)
   const total = bobot.reduce((a, b) => a + b, 0)
-  const sela = lebar / bagian.length > 6 ? 2 : 0
+  const rata = lebar / bagian.length
+  const sela = rata > 16 ? 4 : rata > 6 ? 2 : 0
   const isi = lebar - sela * (bagian.length - 1)
   let x = 0
   return bagian.map((b, i) => {

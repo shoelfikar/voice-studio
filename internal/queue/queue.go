@@ -109,7 +109,7 @@ func (q *Queue) delay(d time.Duration) {
 }
 
 func (q *Queue) process(ctx context.Context, job store.Job) {
-	s, err := q.client.Speak(ctx, job.Text, job.Speed)
+	s, err := q.client.Speak(ctx, job.Text, job.Voice, job.Speed)
 	if err == nil {
 		err := q.store.Finish(job.ID, audio.WAV(s.PCM, s.Rate), s.Rate, audio.Length(s.PCM, s.Rate), s.Words)
 		if err != nil && !errors.Is(err, store.ErrNotFound) {
@@ -143,6 +143,8 @@ func (q *Queue) process(ctx context.Context, job store.Job) {
 			code = store.FailedNoAnswer
 		}
 		report(q.store.Fail(job.ID, code, counted))
+	case e.NoVoice:
+		report(q.store.Fail(job.ID, store.FailedVoice, false))
 	case e.Status == http.StatusTooManyRequests && !e.Minute:
 		report(q.store.Hold(job.ID, store.HeldAccount))
 	case e.Status == http.StatusPaymentRequired:

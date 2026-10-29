@@ -6,7 +6,7 @@ export function Isian({ label, galat, bantuan, className = '', ...lain }: Props)
   const id = useId()
   return (
     <div className={className}>
-      <label htmlFor={id} className="mb-1 block">
+      <label htmlFor={id} className="mb-1.5 block font-medium">
         {label}
       </label>
       <input

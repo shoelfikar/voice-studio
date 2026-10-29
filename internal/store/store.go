@@ -80,6 +80,10 @@ func (s *Store) migrate() error {
 		 CREATE INDEX takes_status ON takes(status);`,
 		`CREATE INDEX takes_segment ON takes(segment_id);
 		 CREATE INDEX segments_script ON segments(script_id);`,
+		`CREATE TABLE library_voices (id TEXT PRIMARY KEY, name TEXT NOT NULL, gender TEXT NOT NULL, created_at TEXT NOT NULL);
+		 ALTER TABLE scripts ADD COLUMN voice TEXT NOT NULL DEFAULT '';
+		 ALTER TABLE segments ADD COLUMN voice TEXT NOT NULL DEFAULT '';
+		 ALTER TABLE segments DROP COLUMN voice_id;`, // belum pernah diisi
 	}
 	latest := len(steps) + 1
 	if v > latest {

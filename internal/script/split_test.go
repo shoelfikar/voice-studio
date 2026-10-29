@@ -170,7 +170,7 @@ func TestCheck(t *testing.T) {
 
 func TestDialog(t *testing.T) {
 	d := Doc{Dialog: &Dialog{
-		Speakers: []Speaker{{"Raka"}, {"Sinta"}},
+		Speakers: []Speaker{{Name: "Raka"}, {Name: "Sinta"}},
 		Turns:    []Turn{{0, "Satu."}, {1, " \n"}, {1, "Dua. " + strings.Repeat("isi panjang ", 5)}, {0, "Halo <slow>tiga"}, {0, "Empat."}},
 	}}
 	parts := d.Split(40, nil)

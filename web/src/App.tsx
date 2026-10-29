@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, Galat, pesan, sisaJatah, type Akun } from './api'
+import { Depan } from './components/Depan'
 import { Kerangka } from './components/Kerangka'
 import { Tombol } from './components/dasar/Tombol'
 import { Admin } from './pages/Admin'
@@ -7,6 +8,7 @@ import { GantiPassword } from './pages/GantiPassword'
 import { Masuk } from './pages/Masuk'
 import { Riwayat } from './pages/Riwayat'
 import { Studio } from './pages/Studio'
+import { pustaka } from './pustaka'
 import { useAlamat } from './useAlamat'
 
 type Sesi = { jenis: 'memuat' | 'keluar' | 'wajib-ganti' } | { jenis: 'gagal'; pesan: string } | { jenis: 'masuk'; akun: Akun }
@@ -31,7 +33,7 @@ export function App() {
 
   const masuk = sesi.jenis === 'masuk'
   useEffect(() => {
-    if (!masuk) return
+    if (!masuk) return pustaka.kosongkan() // akun berikutnya bisa orang lain
     // Sesi bisa berakhir di tengah pemakaian, misalnya karena akun dinonaktifkan.
     addEventListener('sesi-berubah', muat)
     return () => removeEventListener('sesi-berubah', muat)
@@ -46,25 +48,26 @@ export function App() {
       return <GantiPassword wajib selesai={muat} />
     case 'gagal':
       return (
-        <main className="mx-auto max-w-form p-4 pt-16">
-          <h1 className="text-judul font-semibold">Studio Suara tidak bisa dimuat</h1>
-          <p className="my-4 text-teks-2">{sesi.pesan}</p>
+        <Depan judul="Studio Suara tidak bisa dimuat">
+          <p className="mb-6 text-teks-2">{sesi.pesan}</p>
           <Tombol utama onClick={muat}>Coba lagi</Tombol>
-        </main>
+        </Depan>
       )
     case 'masuk': {
       const { akun } = sesi
-      if (alamat === '/password') return <GantiPassword selesai={muat} />
+      const password = alamat === '/password'
       const admin = alamat === '/admin' && akun.is_admin
       const riwayat = alamat === '/riwayat'
       return (
-        <Kerangka akun={akun} penuh={!admin && !riwayat} keluar={() => setSesi({ jenis: 'keluar' })}>
-          {admin ? (
+        <Kerangka akun={akun} penuh={!admin && !riwayat && !password} keluar={() => setSesi({ jenis: 'keluar' })}>
+          {password ? (
+            <GantiPassword selesai={muat} />
+          ) : admin ? (
             <Admin saya={akun} berubah={muat} />
           ) : riwayat ? (
             <Riwayat berubah={muat} />
           ) : (
-            <Studio akun={akun.id} sisa={sisaJatah(akun)} berubah={muat} />
+            <Studio akun={akun.id} admin={akun.is_admin} sisa={sisaJatah(akun)} berubah={muat} />
           )}
         </Kerangka>
       )

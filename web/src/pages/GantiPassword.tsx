@@ -2,8 +2,8 @@ import { useState, type FormEvent } from 'react'
 import { api, Galat, pesan } from '../api'
 import { Isian } from '../components/dasar/Isian'
 import { Tombol } from '../components/dasar/Tombol'
+import { Depan } from '../components/Depan'
 import { pergi } from '../useAlamat'
-import { FormPenuh } from './Masuk'
 
 export function GantiPassword({ wajib, selesai }: { wajib?: boolean; selesai: () => Promise<void> }) {
   const [galat, setGalat] = useState<{ kode: string; pesan: string }>()
@@ -32,8 +32,8 @@ export function GantiPassword({ wajib, selesai }: { wajib?: boolean; selesai: ()
   }
   const di = (kode: string) => (galat?.kode === kode ? galat.pesan : undefined)
 
-  return (
-    <FormPenuh judul={wajib ? 'Buat password barumu' : 'Ganti password'} kirim={kirim}>
+  const isi = (
+    <form onSubmit={kirim} className="flex max-w-form flex-col gap-4">
       {!wajib && <Isian label="Password sekarang" name="lama" type="password" autoComplete="current-password" required autoFocus galat={di('password_lama')} />}
       <Isian label="Password baru" name="baru" type="password" autoComplete="new-password" minLength={10} required autoFocus={wajib} bantuan="Minimal 10 karakter." galat={di('password_baru')} />
       <Isian label="Ulangi password baru" name="ulang" type="password" autoComplete="new-password" required galat={di('ulang')} />
@@ -47,6 +47,13 @@ export function GantiPassword({ wajib, selesai }: { wajib?: boolean; selesai: ()
       </Tombol>
       {!wajib && <Tombol onClick={() => pergi('/')}>Batal</Tombol>}
       <p className="text-teks-2">Setelah disimpan, perangkat lain harus masuk lagi.</p>
-    </FormPenuh>
+    </form>
+  )
+  if (wajib) return <Depan judul="Buat password barumu">{isi}</Depan>
+  return (
+    <>
+      <h1 className="mb-6 text-judul font-semibold tracking-nama">Ganti password</h1>
+      {isi}
+    </>
   )
 }

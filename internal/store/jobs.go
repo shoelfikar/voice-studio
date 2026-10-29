@@ -19,6 +19,7 @@ const (
 	HeldKey     = "key_ditolak"
 	HeldModel   = "model_hilang"
 
+	FailedVoice       = "suara_hilang"      // suaranya sudah dihapus dari Fish
 	FailedService     = "layanan"           // jawabannya error, rusak, atau terputus
 	FailedUnreachable = "tak_terhubung"     // request tidak pernah terkirim
 	FailedNoAnswer    = "tanpa_jawaban"     // terkirim, tetapi tidak dijawab sampai batas waktu
@@ -28,12 +29,14 @@ const (
 var (
 	ErrStale   = errors.New("bagian sudah tidak ada atau sedang dibuat")
 	ErrInvalid = errors.New("bagian memuat kesalahan")
+	ErrVoice   = errors.New("suara sudah dicabut admin")
 )
 
 // Job adalah satu versi audio yang sedang dikerjakan.
 type Job struct {
 	ID    string
 	Text  string
+	Voice string // kosong berarti suara bawaan
 	Speed float64
 }
 
@@ -56,10 +59,11 @@ func (s *Store) Enqueue(userID int64, scriptID string, segmentIDs []string) erro
 	return s.tx(func(tx *sql.Tx) error {
 		for _, id := range segmentIDs {
 			var text, take, status string
-			err := tx.QueryRow(`SELECT g.text, COALESCE(n.id, ''), COALESCE(n.status, '')
+			var voiceOK bool
+			err := tx.QueryRow(`SELECT g.text, COALESCE(n.id, ''), COALESCE(n.status, ''), g.voice = '' OR EXISTS (SELECT 1 FROM library_voices WHERE id = g.voice)
 				FROM segments g JOIN scripts s ON s.id = g.script_id
 				LEFT JOIN takes n ON n.rowid = (SELECT max(rowid) FROM takes WHERE segment_id = g.id)
-				WHERE g.id = ? AND g.position >= 0 AND s.id = ? AND s.user_id = ?`, id, scriptID, userID).Scan(&text, &take, &status)
+				WHERE g.id = ? AND g.position >= 0 AND s.id = ? AND s.user_id = ?`, id, scriptID, userID).Scan(&text, &take, &status, &voiceOK)
 			if errors.Is(err, sql.ErrNoRows) || status == "antre" || status == "dibuat" {
 				return ErrStale
 			}
@@ -69,12 +73,15 @@ func (s *Store) Enqueue(userID int64, scriptID string, segmentIDs []string) erro
 			if len(script.Check(text, []script.Part{{Text: text, End: len(text)}})) > 0 {
 				return ErrInvalid
 			}
+			if !voiceOK {
+				return ErrVoice
+			}
 			if status != "gagal" && status != "tertahan" {
 				take = rand.Text()
 			}
 			if _, err := tx.Exec(`INSERT INTO takes (id, segment_id, text, voice_id, voice_name, speed, status, quota_day, created_at)
-				SELECT ?, g.id, g.text, g.voice_id, COALESCE(v.name, 'Suara bawaan'), s.speed, 'antre', ?, ?
-				FROM segments g JOIN scripts s ON s.id = g.script_id LEFT JOIN voices v ON v.id = g.voice_id WHERE g.id = ?
+				SELECT ?, g.id, g.text, g.voice, COALESCE(v.name, 'Suara bawaan'), s.speed, 'antre', ?, ?
+				FROM segments g JOIN scripts s ON s.id = g.script_id LEFT JOIN library_voices v ON v.id = g.voice WHERE g.id = ?
 				ON CONFLICT (id) DO UPDATE SET text = excluded.text, voice_id = excluded.voice_id, voice_name = excluded.voice_name,
 					speed = excluded.speed, status = 'antre', error = '', quota_day = excluded.quota_day, created_at = excluded.created_at`,
 				take, today(), stamp(time.Now()), id); err != nil {
@@ -98,9 +105,9 @@ func (s *Store) Claim() (j Job, err error) {
 		for {
 			var user int64
 			var day string
-			err := tx.QueryRow(`SELECT t.id, t.text, t.speed, t.quota_day, s.user_id
+			err := tx.QueryRow(`SELECT t.id, t.text, COALESCE(t.voice_id, ''), t.speed, t.quota_day, s.user_id
 				FROM takes t JOIN segments g ON g.id = t.segment_id JOIN scripts s ON s.id = g.script_id
-				WHERE t.status = 'antre' ORDER BY t.rowid LIMIT 1`).Scan(&j.ID, &j.Text, &j.Speed, &day, &user)
+				WHERE t.status = 'antre' ORDER BY t.rowid LIMIT 1`).Scan(&j.ID, &j.Text, &j.Voice, &j.Speed, &day, &user)
 			if errors.Is(err, sql.ErrNoRows) {
 				j = Job{}
 				return nil

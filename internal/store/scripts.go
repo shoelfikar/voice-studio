@@ -26,7 +26,7 @@ type Script struct {
 	Problems []script.Problem `json:"problems"`
 }
 
-// Status bagian selain status versi: belum punya audio, atau audionya memakai teks lama.
+// Status bagian selain status versi: belum punya audio, atau audionya memakai teks atau suara lama.
 const (
 	statusNone    = "belum"
 	statusChanged = "berubah"
@@ -36,10 +36,11 @@ type Segment struct {
 	ID         string `json:"id"`
 	Text       string `json:"text"`
 	Speaker    string `json:"speaker"` // kosong untuk narasi
+	Voice      string `json:"voice"`   // kosong berarti suara bawaan
 	Status     string `json:"status"`
 	Error      string `json:"error"` // kode alasan gagal atau tertahan; kosong bila kuotanya sudah direset
 	Audio      string `json:"audio"` // ID versi terpilih, atau kosong
-	Ready      bool   `json:"ready"` // teks versi terpilih masih sama, juga saat versi barunya sedang dibuat
+	Ready      bool   `json:"ready"` // teks dan suara versi terpilih masih sama, juga saat versi barunya sedang dibuat
 	Versions   int    `json:"versions"`
 	DurationMS int    `json:"duration_ms"`
 	Rate       int    `json:"-"`
@@ -83,6 +84,7 @@ func (s *Store) CreateScript(userID int64, doc script.Doc, speed float64) (Scrip
 func (s *Store) SaveScript(userID int64, id string, doc script.Doc, speed float64) (out Script, err error) {
 	var raw []byte
 	if doc.Dialog != nil {
+		doc.Voice = ""
 		raw, err = json.Marshal(doc.Dialog)
 	} else {
 		raw, err = json.Marshal(doc.Body)
@@ -91,8 +93,8 @@ func (s *Store) SaveScript(userID int64, id string, doc script.Doc, speed float6
 		return out, err
 	}
 	err = s.tx(func(tx *sql.Tx) error {
-		r, err := tx.Exec("UPDATE scripts SET title = ?, mode = ?, body = ?, speed = ?, updated_at = ? WHERE id = ? AND user_id = ?",
-			doc.AutoTitle(), doc.Kind(), string(raw), speed, stamp(time.Now()), id, userID)
+		r, err := tx.Exec("UPDATE scripts SET title = ?, mode = ?, body = ?, speed = ?, voice = ?, updated_at = ? WHERE id = ? AND user_id = ?",
+			doc.AutoTitle(), doc.Kind(), string(raw), speed, doc.Voice, stamp(time.Now()), id, userID)
 		if err := oneRow(r, err); err != nil {
 			return err
 		}
@@ -136,9 +138,14 @@ func (s *Store) DeleteScript(userID int64, id string) error {
 }
 
 type oldSegment struct {
-	id, text, audio string // audio: teks versi terpilih
-	active, takes   bool   // active: masih ada di naskah
-	used            bool
+	id, text, voice   string
+	audio, audioVoice string // teks dan suara versi terpilih
+	active, takes     bool   // active: masih ada di naskah
+	used              bool
+}
+
+func (o oldSegment) matches(text, voice string, anyVoice bool) bool {
+	return !o.used && (o.text == text && (anyVoice || o.voice == voice) || o.audio == text && (anyVoice || o.audioVoice == voice))
 }
 
 func syncSegments(tx *sql.Tx, scriptID string, doc script.Doc, limit int) error {
@@ -155,13 +162,15 @@ func syncSegments(tx *sql.Tx, scriptID string, doc script.Doc, limit int) error 
 	parts := doc.Split(limit, keep)
 
 	// Bagian yang teksnya sama mempertahankan ID-nya. Sisanya dipasangkan dengan bagian lama
-	// di posisi yang sama, supaya suntingan tampil sebagai "Teks berubah".
+	// di posisi yang sama, supaya suntingan tampil sebagai "Berubah". Suara yang sama didahulukan,
+	// karena dua pembicara bisa mengucapkan kalimat yang sama.
 	match := make([]*oldSegment, len(parts))
-	for i, p := range parts {
-		for j := range old {
-			if o := &old[j]; !o.used && (o.text == p.Text || o.audio == p.Text) {
-				o.used, match[i] = true, o
-				break
+	for _, anyVoice := range []bool{false, true} {
+		for i, p := range parts {
+			for j := range old {
+				if o := &old[j]; match[i] == nil && o.matches(p.Text, doc.VoiceOf(p.Turn), anyVoice) {
+					o.used, match[i] = true, o
+				}
 			}
 		}
 	}
@@ -178,9 +187,9 @@ func syncSegments(tx *sql.Tx, scriptID string, doc script.Doc, limit int) error 
 	}
 	for i, p := range parts {
 		if o := match[i]; o != nil {
-			_, err = tx.Exec("UPDATE segments SET position = ?, text = ? WHERE id = ?", i, p.Text, o.id)
+			_, err = tx.Exec("UPDATE segments SET position = ?, text = ?, voice = ? WHERE id = ?", i, p.Text, doc.VoiceOf(p.Turn), o.id)
 		} else {
-			_, err = tx.Exec("INSERT INTO segments (id, script_id, position, text) VALUES (?, ?, ?, ?)", rand.Text(), scriptID, i, p.Text)
+			_, err = tx.Exec("INSERT INTO segments (id, script_id, position, text, voice) VALUES (?, ?, ?, ?, ?)", rand.Text(), scriptID, i, p.Text, doc.VoiceOf(p.Turn))
 		}
 		if err != nil {
 			return err
@@ -202,7 +211,7 @@ func syncSegments(tx *sql.Tx, scriptID string, doc script.Doc, limit int) error 
 }
 
 func oldSegments(tx *sql.Tx, scriptID string) ([]oldSegment, error) {
-	rows, err := tx.Query(`SELECT g.id, g.text, COALESCE(t.text, ''), g.position >= 0, EXISTS (SELECT 1 FROM takes WHERE segment_id = g.id)
+	rows, err := tx.Query(`SELECT g.id, g.text, g.voice, COALESCE(t.text, ''), COALESCE(t.voice_id, ''), g.position >= 0, EXISTS (SELECT 1 FROM takes WHERE segment_id = g.id)
 		FROM segments g LEFT JOIN takes t ON t.id = g.selected_take_id WHERE g.script_id = ? ORDER BY g.position < 0, g.position, g.rowid`, scriptID)
 	if err != nil {
 		return nil, err
@@ -211,7 +220,7 @@ func oldSegments(tx *sql.Tx, scriptID string) ([]oldSegment, error) {
 	var out []oldSegment
 	for rows.Next() {
 		var o oldSegment
-		if err := rows.Scan(&o.id, &o.text, &o.audio, &o.active, &o.takes); err != nil {
+		if err := rows.Scan(&o.id, &o.text, &o.voice, &o.audio, &o.audioVoice, &o.active, &o.takes); err != nil {
 			return nil, err
 		}
 		out = append(out, o)
@@ -222,8 +231,8 @@ func oldSegments(tx *sql.Tx, scriptID string) ([]oldSegment, error) {
 func loadScript(tx *sql.Tx, userID int64, id string) (Script, error) {
 	out := Script{Segments: []Segment{}}
 	var raw string
-	err := tx.QueryRow("SELECT id, title, mode, updated_at, body, speed FROM scripts WHERE id = ? AND user_id = ?", id, userID).
-		Scan(&out.ID, &out.Title, &out.Mode, &out.UpdatedAt, &raw, &out.Speed)
+	err := tx.QueryRow("SELECT id, title, mode, updated_at, body, speed, voice FROM scripts WHERE id = ? AND user_id = ?", id, userID).
+		Scan(&out.ID, &out.Title, &out.Mode, &out.UpdatedAt, &raw, &out.Speed, &out.Voice)
 	if errors.Is(err, sql.ErrNoRows) {
 		return out, ErrNotFound
 	}
@@ -235,8 +244,8 @@ func loadScript(tx *sql.Tx, userID int64, id string) (Script, error) {
 	if err != nil {
 		return out, err
 	}
-	rows, err := tx.Query(`SELECT g.id, g.text, COALESCE(n.status, ''), COALESCE(n.error, ''), COALESCE(n.text, ''), COALESCE(n.created_at, ''),
-			COALESCE(a.id, ''), COALESCE(a.text, ''), COALESCE(a.duration_ms, 0), COALESCE(a.sample_rate, 0),
+	rows, err := tx.Query(`SELECT g.id, g.text, g.voice, COALESCE(n.status, ''), COALESCE(n.error, ''), n.text = g.text AND COALESCE(n.voice_id, '') = g.voice, COALESCE(n.created_at, ''),
+			COALESCE(a.id, ''), a.text = g.text AND COALESCE(a.voice_id, '') = g.voice, COALESCE(a.duration_ms, 0), COALESCE(a.sample_rate, 0),
 			(SELECT count(*) FROM takes WHERE segment_id = g.id AND status = 'selesai')
 		FROM segments g
 		LEFT JOIN takes n ON n.rowid = (SELECT max(rowid) FROM takes WHERE segment_id = g.id)
@@ -249,14 +258,15 @@ func loadScript(tx *sql.Tx, userID int64, id string) (Script, error) {
 	var texts []string
 	for rows.Next() {
 		var g Segment
-		var tried, at, audio string // teks dan waktu versi terbaru, lalu teks versi terpilih
-		if err := rows.Scan(&g.ID, &g.Text, &g.Status, &g.Error, &tried, &at, &g.Audio, &audio, &g.DurationMS, &g.Rate, &g.Versions); err != nil {
+		var current, ready sql.NullBool // teks dan suara versi terbaru dan versi terpilih masih sama
+		var at string                   // waktu versi terbaru
+		if err := rows.Scan(&g.ID, &g.Text, &g.Voice, &g.Status, &g.Error, &current, &at, &g.Audio, &ready, &g.DurationMS, &g.Rate, &g.Versions); err != nil {
 			return out, err
 		}
-		g.Ready = g.Audio != "" && audio == g.Text
+		g.Ready = ready.Bool
 		switch {
 		case g.Status == "antre" || g.Status == "dibuat":
-		case (g.Status == "gagal" || g.Status == "tertahan") && (tried == g.Text || !g.Ready):
+		case (g.Status == "gagal" || g.Status == "tertahan") && (current.Bool || !g.Ready && g.Error != FailedVoice): // suara_hilang selesai dengan memilih suara lain
 		case g.Ready:
 			g.Status, g.Error = "selesai", ""
 		case g.Audio != "":
@@ -282,6 +292,7 @@ func loadScript(tx *sql.Tx, userID int64, id string) (Script, error) {
 type Take struct {
 	ID         string  `json:"id"`
 	Text       string  `json:"text"`
+	Voice      string  `json:"voice"`
 	VoiceName  string  `json:"voice_name"`
 	Speed      float64 `json:"speed"`
 	DurationMS int     `json:"duration_ms"`
@@ -289,7 +300,7 @@ type Take struct {
 
 // Takes mengembalikan versi satu bagian yang sudah selesai, dari yang paling lama.
 func (s *Store) Takes(userID int64, segmentID string) ([]Take, error) {
-	rows, err := s.db.Query(`SELECT t.id, t.text, t.voice_name, t.speed, t.duration_ms
+	rows, err := s.db.Query(`SELECT t.id, t.text, COALESCE(t.voice_id, ''), t.voice_name, t.speed, t.duration_ms
 		FROM takes t JOIN segments g ON g.id = t.segment_id JOIN scripts s ON s.id = g.script_id
 		WHERE g.id = ? AND s.user_id = ? AND t.status = 'selesai' ORDER BY t.rowid`, segmentID, userID)
 	if err != nil {
@@ -299,7 +310,7 @@ func (s *Store) Takes(userID int64, segmentID string) ([]Take, error) {
 	var out []Take
 	for rows.Next() {
 		var t Take
-		if err := rows.Scan(&t.ID, &t.Text, &t.VoiceName, &t.Speed, &t.DurationMS); err != nil {
+		if err := rows.Scan(&t.ID, &t.Text, &t.Voice, &t.VoiceName, &t.Speed, &t.DurationMS); err != nil {
 			return nil, err
 		}
 		out = append(out, t)

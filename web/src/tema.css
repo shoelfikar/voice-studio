@@ -1,31 +1,33 @@
 @import "tailwindcss";
-@import "@fontsource-variable/atkinson-hyperlegible-next";
+@import "@fontsource-variable/geist";
 
 @theme {
   --breakpoint-*: initial;
   --breakpoint-lebar: 64rem;
 
-  --font-sans: "Atkinson Hyperlegible Next Variable", system-ui, sans-serif;
+  --font-sans: "Geist Variable", system-ui, sans-serif;
   --text-*: initial;
   --text-kecil: 0.8125rem;
   --text-kecil--line-height: 1.125rem;
-  --text-dasar: 0.9375rem;
-  --text-dasar--line-height: 1.375rem;
+  --text-dasar: 0.875rem;
+  --text-dasar--line-height: 1.25rem;
   --text-naskah: 1.0625rem;
   --text-naskah--line-height: 1.75rem;
-  --text-judul: 1.375rem;
-  --text-judul--line-height: 1.75rem;
+  --text-judul: 1.5rem;
+  --text-judul--line-height: 2rem;
 
   --radius-*: initial;
-  --radius-tag: 0.1875rem;
-  --radius-kontrol: 0.375rem;
-  --radius-panel: 0.75rem;
+  --radius-tag: 0.3125rem;
+  --radius-kontrol: 0.625rem;
+  --radius-panel: 1rem;
+  --radius-bulat: 9999px;
 
   --container-form: 22.5rem;
   --container-naskah: 45rem;
   --container-halaman: 60rem;
   --tracking-nama: -0.02em;
-  --shadow-mengapung: 0 4px 16px rgb(0 0 0 / 0.18);
+  --shadow-panel: 0 1px 2px rgb(0 0 0 / 0.04), 0 4px 16px rgb(0 0 0 / 0.05);
+  --shadow-mengapung: 0 2px 6px rgb(0 0 0 / 0.08), 0 12px 32px rgb(0 0 0 / 0.16);
 
   --animate-nyala: nyala 600ms var(--ease-keluar);
   @keyframes nyala { from { background-color: var(--color-aksen-lembut); } }
@@ -35,48 +37,58 @@
   --ease-keluar: cubic-bezier(0.2, 0, 0, 1);
 
   --color-*: initial;
-  --color-latar: #F3F4FA;
+  --color-latar: #F5F5F5;
   --color-panel: #FFFFFF;
-  --color-angkat: #E6E8F3;
-  --color-garis: #D9DCEA;
-  --color-batas: #7C819D;
-  --color-teks: #1B1D2A;
-  --color-teks-2: #555A74;
-  --color-aksen: #4149B8;
-  --color-aksen-lembut: #E1E4FB;
+  --color-angkat: #EBEBEB;
+  --color-garis: #E3E3E3;
+  --color-batas: #808080;
+  --color-teks: #171717;
+  --color-teks-2: #5C5C5C;
+  --color-aksen: #171717;
+  --color-aksen-lembut: #E1E1E1;
   --color-di-aksen: #FFFFFF;
-  --color-aksen-hover: color-mix(in oklab, var(--color-aksen), var(--color-teks) 10%);
-  --color-aksen-tekan: color-mix(in oklab, var(--color-aksen), var(--color-teks) 20%);
+  --color-aksen-hover: color-mix(in oklab, var(--color-aksen), var(--color-latar) 15%);
+  --color-aksen-tekan: color-mix(in oklab, var(--color-aksen), var(--color-latar) 28%);
+  --color-suara-1: #2952E3;
+  --color-suara-2: #B4237A;
+  --color-suara-3: #0B7285;
+  --color-suara-4: #7A3EDB;
+  --color-di-suara: #FFFFFF;
   --color-cue: #8C3A1C;
-  --color-cue-latar: #FCE6DC;
+  --color-cue-latar: #FBE9E1;
   --color-selesai: #1F6B45;
   --color-gagal: #B3263A;
-  --color-gagal-latar: #FBE4E7;
+  --color-gagal-latar: #FCEBEC;
   --color-di-gagal: #FFFFFF;
   --color-tahan: #7A5200;
-  --color-tahan-latar: #FBEBC8;
+  --color-tahan-latar: #FBF0D9;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --color-latar: #1B1D2A;
-    --color-panel: #252838;
-    --color-angkat: #30344A;
-    --color-garis: #373B52;
-    --color-batas: #8186A6;
-    --color-teks: #ECEDF5;
-    --color-teks-2: #A9ADC4;
-    --color-aksen: #9AA5FF;
-    --color-aksen-lembut: #343A63;
-    --color-di-aksen: #14162A;
+    --color-latar: #0F0F0F;
+    --color-panel: #1A1A1A;
+    --color-angkat: #2A2A2A;
+    --color-garis: #2E2E2E;
+    --color-batas: #8A8A8A;
+    --color-teks: #EDEDED;
+    --color-teks-2: #A8A8A8;
+    --color-aksen: #F2F2F2;
+    --color-aksen-lembut: #363636;
+    --color-di-aksen: #171717;
+    --color-suara-1: #8FA8FF;
+    --color-suara-2: #F28DC6;
+    --color-suara-3: #62CBDD;
+    --color-suara-4: #BBA2FF;
+    --color-di-suara: #171717;
     --color-cue: #FFB59E;
-    --color-cue-latar: #3A2D36;
+    --color-cue-latar: #3D2A23;
     --color-selesai: #7FD6A6;
     --color-gagal: #FF9AA6;
-    --color-gagal-latar: #46293A;
+    --color-gagal-latar: #3D2226;
     --color-di-gagal: #2A0F16;
     --color-tahan: #F2C565;
-    --color-tahan-latar: #403726;
+    --color-tahan-latar: #382E19;
   }
 }
 
@@ -90,30 +102,63 @@
 
 /* Di ponsel dialog naik dari bawah; di laptop berada di tengah. */
 @utility panel-dialog {
-  @apply m-auto mb-0 w-full max-w-full rounded-t-panel bg-panel p-4 pb-6 transition-transform duration-200 ease-keluar;
+  @apply m-auto mb-0 w-full max-w-full rounded-t-panel bg-panel p-4 pb-6 shadow-mengapung transition-transform duration-200 ease-keluar;
   @apply lebar:mb-auto lebar:max-w-md lebar:rounded-panel lebar:p-6;
-  &::backdrop { background: rgb(0 0 0 / 0.5); }
+  &::backdrop { background: rgb(0 0 0 / 0.45); }
   @starting-style { transform: translateY(2rem); }
 }
 
-/* Ponsel: naskah di atas, bilah di bawah. Laptop: daftar bagian selalu tampil di kolom kiri. */
+/* Satu elemen untuk dua bentuk: laci popover di ponsel, dan sidebar yang selalu tampil di laptop. */
+@utility sidebar {
+  @apply m-0 h-full max-h-none flex-col border-0 bg-latar p-3;
+  @variant max-lebar {
+    @apply inset-y-0 left-0 w-72 max-w-[85vw] rounded-r-panel shadow-mengapung transition-transform duration-200 ease-keluar;
+    &:popover-open { display: flex; }
+    &::backdrop { background: rgb(0 0 0 / 0.45); }
+    @starting-style { transform: translateX(-2rem); }
+  }
+  @variant lebar {
+    @apply static flex w-60 shrink-0 overflow-hidden transition-[width] duration-200 ease-keluar;
+    &[data-ciut] { @apply w-16; }
+  }
+}
+
+/* Suara, kecepatan, dan tombol Buat audio tepat di bawah naskah; di ponsel suara dan kecepatan ada di baris judul. Laptop: daftar bagian di sisi kanan dan bisa ditutup. */
 @utility kisi-studio {
   display: grid;
   height: 100%;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto;
   grid-template-rows: auto minmax(0, 1fr) auto auto auto auto auto;
-  grid-template-areas: "kontrol kontrol" "editor editor" "palet palet" "daftar daftar" "pesan pesan" "ringkasan aksi" "pemutar pemutar";
+  grid-template-areas: "kontrol setelan" "editor editor" "palet palet" "daftar daftar" "pesan pesan" "ringkasan aksi" "pemutar pemutar";
   @variant lebar {
-    grid-template-columns: 20rem minmax(0, 1fr) auto;
-    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
-    grid-template-areas: "ringkasan kontrol aksi" "daftar palet palet" "daftar pesan pesan" "daftar editor editor" "pemutar pemutar pemutar";
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas: "kolom ringkasan" "kolom daftar" "pemutar pemutar";
+  }
+}
+
+/* Select bawaan dengan rupa sendiri. Daftar pilihannya ikut dirapikan di browser yang mendukung. */
+@utility pilihan {
+  @apply appearance-none;
+  @supports (appearance: base-select) {
+    appearance: base-select;
+    align-items: center;
+    &::picker-icon { display: none; }
+    &::picker(select) {
+      appearance: base-select;
+      @apply max-h-80 rounded-kontrol border border-garis bg-panel p-1 text-dasar font-normal text-teks shadow-mengapung;
+    }
+    option {
+      @apply min-h-11 rounded-tag px-3 lebar:min-h-9;
+      &:hover, &:focus-visible { @apply bg-angkat outline-none; }
+    }
   }
 }
 
 /* Textarea dan lapisan sorotan memakai ukuran yang sama persis, termasuk ruang untuk scrollbar. */
 @utility lapis-naskah {
-  @apply absolute inset-0 overflow-x-hidden overflow-y-scroll p-4;
+  @apply absolute inset-0 overflow-x-hidden overflow-y-scroll py-3;
   @apply huruf-naskah;
+  padding-inline: max(1rem, (100% - var(--container-naskah)) / 2 + 1rem); /* kolom di tengah, scrollbar di tepi panel */
 }
 
 /* Satu giliran dialog: tinggi lapisan mengikuti isinya, dan textarea menutupi lapisan itu. */
@@ -134,7 +179,8 @@
 @utility panel-bagian {
   @variant max-lebar {
     height: calc(var(--tinggi) * 0.6);
-    border-top: 1px solid var(--color-garis);
+    border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+    box-shadow: var(--shadow-mengapung);
     transition: transform 200ms var(--ease-keluar);
     @starting-style { transform: translateY(2rem); }
   }

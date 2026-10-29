@@ -29,6 +29,12 @@ CREATE TABLE voices (
   consent_at TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
+CREATE TABLE library_voices (           -- suara pustaka Fish yang dipilih admin untuk semua anggota
+  id TEXT PRIMARY KEY,                  -- ID di Fish
+  name TEXT NOT NULL,
+  gender TEXT NOT NULL,                 -- female, male, atau kosong
+  created_at TEXT NOT NULL
+);
 CREATE TABLE scripts (
   id TEXT PRIMARY KEY,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -36,6 +42,7 @@ CREATE TABLE scripts (
   mode TEXT NOT NULL CHECK (mode IN ('narasi','dialog')),
   body TEXT NOT NULL,                   -- JSON: teks, atau daftar giliran
   speed REAL NOT NULL DEFAULT 1 CHECK (speed BETWEEN 0.5 AND 2),
+  voice TEXT NOT NULL DEFAULT '',       -- suara narasi; suara dialog ada di pembicaranya
   updated_at TEXT NOT NULL
 );
 CREATE TABLE segments (
@@ -43,7 +50,7 @@ CREATE TABLE segments (
   script_id TEXT NOT NULL REFERENCES scripts(id) ON DELETE CASCADE,
   position INTEGER NOT NULL,
   text TEXT NOT NULL,
-  voice_id TEXT REFERENCES voices(id) ON DELETE SET NULL,  -- NULL = suara bawaan
+  voice TEXT NOT NULL DEFAULT '',       -- kosong = suara bawaan
   selected_take_id TEXT
 );
 CREATE TABLE takes (                    -- satu versi audio, sekaligus satu pekerjaan

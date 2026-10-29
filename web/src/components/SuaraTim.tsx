@@ -1,11 +1,12 @@
-import { Plus, Search } from 'lucide-react'
+import { AudioLines, Plus, Search } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, pesan } from '../api'
 import { namaGender, useContoh, type Suara } from '../suara'
 import { Dialog } from './dasar/Dialog'
+import { GagalMuat, Kosong } from './dasar/Keadaan'
 import { Konfirmasi } from './dasar/Konfirmasi'
 import { Pilihan } from './dasar/Pilihan'
-import { Tombol } from './dasar/Tombol'
+import { Tombol, TombolHapus } from './dasar/Tombol'
 import { TombolPutar } from './Pemutar'
 
 /** Suara yang bisa dipilih semua anggota. Hanya admin yang mengubahnya. */
@@ -45,18 +46,13 @@ export function SuaraTim() {
       </div>
       <p className="mb-3 text-teks-2">Suara di daftar ini bisa dipilih semua anggota, selain suara bawaan.</p>
       {galat && (
-        <div role="alert" className="rounded-kontrol bg-gagal-latar p-4">
-          <p className="mb-2 text-gagal">{galat}</p>
-          <Tombol onClick={muat}>Coba lagi</Tombol>
-        </div>
+        <GagalMuat pesan={galat} ulang={muat} />
       )}
-      {daftar?.length === 0 && <p className="rounded-panel bg-latar p-6 text-teks-2">Belum ada suara tambahan. Tambahkan suara supaya timmu bisa memilih.</p>}
-      <ul aria-label="Suara tim">
+      {daftar?.length === 0 && <Kosong Gambar={AudioLines}>Belum ada suara tambahan. Tambahkan suara supaya timmu bisa memilih.</Kosong>}
+      <ul aria-label="Suara tim" className="-mx-2">
         {daftar?.map((s) => (
           <BarisSuara key={s.id} suara={s} main={contoh.diputar === s.id} gagal={contoh.gagal === s.id} putar={() => contoh.putar(s.id, `/voices/${s.id}/sample`)}>
-            <Tombol onClick={() => setHapus(s)} aria-label={`Hapus ${s.name}`} className="shrink-0 px-3! text-teks-2 hover:text-teks">
-              Hapus
-            </Tombol>
+            <TombolHapus label={`Hapus ${s.name}`} onClick={() => setHapus(s)} />
           </BarisSuara>
         ))}
       </ul>

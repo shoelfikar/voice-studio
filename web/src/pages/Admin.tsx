@@ -1,7 +1,10 @@
+import { Ellipsis, Plus, TriangleAlert, Users } from 'lucide-react'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { api, pesan, type Akun, type KuotaAkun } from '../api'
 import { Dialog } from '../components/dasar/Dialog'
+import { Inisial } from '../components/dasar/Inisial'
 import { Isian } from '../components/dasar/Isian'
+import { GagalMuat, Kosong, Memuat } from '../components/dasar/Keadaan'
 import { Konfirmasi } from '../components/dasar/Konfirmasi'
 import { kelasIsiMenu, Menu } from '../components/dasar/Menu'
 import { Status } from '../components/dasar/Status'
@@ -10,7 +13,7 @@ import { SuaraTim } from '../components/SuaraTim'
 
 type Buka = { apa: 'buat' } | { apa: 'password'; username: string; password: string } | { apa: 'reset' | 'hapus'; akun: Akun }
 
-const kolom = 'lebar:grid lebar:grid-cols-[1fr_12rem_9rem_2.25rem] lebar:items-center lebar:gap-4'
+const kolom = 'lebar:grid lebar:grid-cols-[minmax(0,1fr)_12rem_7rem_2.25rem] lebar:items-center lebar:gap-4'
 
 export function Admin({ saya, berubah }: { saya: Akun; berubah: () => Promise<void> }) {
   const [daftar, setDaftar] = useState<Akun[]>()
@@ -42,44 +45,43 @@ export function Admin({ saya, berubah }: { saya: Akun; berubah: () => Promise<vo
 
   return (
     <>
-      <div className="mb-4 flex items-center justify-between gap-4">
-        <h1 className="text-judul font-semibold">Admin</h1>
-        <Tombol utama onClick={() => setBuka({ apa: 'buat' })}>
-          Buat akun
-        </Tombol>
-      </div>
+      <h1 className="mb-6 text-judul font-semibold tracking-nama">Admin</h1>
       <Kuota kuota={kuota} daftar={daftar} />
 
-      {galat ? (
-        <div role="alert" className="rounded-kontrol bg-gagal-latar p-4">
-          <p className="mb-2 text-gagal">{galat}</p>
-          <Tombol onClick={muat}>Coba lagi</Tombol>
+      <section aria-labelledby="judul-akun">
+        <div className="mb-3 flex items-center justify-between gap-4">
+          <h2 id="judul-akun" className="text-naskah font-semibold">
+            Akun
+          </h2>
+          <Tombol utama onClick={() => setBuka({ apa: 'buat' })}>
+            <Plus className="size-4" aria-hidden />
+            Buat akun
+          </Tombol>
         </div>
-      ) : (
-        <>
-          <div aria-hidden className={`hidden border-b border-garis pb-2 text-kecil text-teks-2 ${kolom}`}>
-            <span>Nama</span>
-            <span>Terpakai hari ini / batas</span>
-            <span>Status</span>
-          </div>
-          {daftar ? (
+        {galat ? (
+          <GagalMuat pesan={galat} ulang={muat} />
+        ) : !daftar ? (
+          <Memuat label="Memuat daftar akun" />
+        ) : (
+          <>
+            <div aria-hidden className={`hidden pb-1 text-kecil text-teks-2 ${kolom}`}>
+              <span>Nama</span>
+              <span>Terpakai hari ini / batas</span>
+              <span>Status</span>
+            </div>
             <ul aria-label="Akun">
               {daftar.map((a) => (
                 <Baris key={a.id} akun={a} saya={a.id === saya.id} ubah={ubah} buka={setBuka} />
               ))}
             </ul>
-          ) : (
-            <div role="status" aria-label="Memuat daftar akun">
-              {[0, 1, 2].map((i) => (
-                <div key={i} className="flex min-h-16 items-center border-b border-garis">
-                  <span className="h-4 w-40 rounded-tag bg-angkat" />
-                </div>
-              ))}
-            </div>
-          )}
-          {daftar?.length === 1 && <p className="py-6 text-teks-2">Baru ada akunmu di sini. Buat akun untuk timmu.</p>}
-        </>
-      )}
+            {daftar.length === 1 && (
+              <div className="mt-3">
+                <Kosong Gambar={Users}>Baru ada akunmu di sini. Buat akun untuk timmu.</Kosong>
+              </div>
+            )}
+          </>
+        )}
+      </section>
 
       <SuaraTim />
 
@@ -140,16 +142,19 @@ function Kuota({ kuota, daftar }: { kuota?: KuotaAkun | null; daftar?: Akun[] })
   const total = daftar?.reduce((n, a) => n + (a.disabled ? 0 : a.daily_limit), 0) ?? 0
   const peringatan = [kuota ? alasanTahan[kuota.held] : '', akun && total > akun.limit ? `Total batas akun aktif (${total}) melebihi kuota (${akun.limit}).` : '']
   return (
-    <div className="mb-4">
-      <p className="text-teks-2 tabular-nums">
+    <div className="mb-8 rounded-panel bg-latar p-4">
+      <p className="text-pretty tabular-nums">
         {akun ? `Akun OpenRouter: ${akun.used} dari ${akun.limit} terpakai hari ini` : kuota === undefined ? 'Memeriksa kuota akun OpenRouter…' : 'Kuota akun tidak diketahui.'}
       </p>
+      {akun && (
+        <div aria-hidden className="mt-3 h-1.5 overflow-hidden rounded-bulat bg-aksen-lembut">
+          <div className="h-full rounded-bulat bg-aksen" style={{ width: `${Math.min(100, (100 * akun.used) / Math.max(1, akun.limit))}%` }} />
+        </div>
+      )}
       <div role="status">
         {peringatan.filter(Boolean).map((p) => (
-          <p key={p} className="mt-2 flex gap-2 rounded-kontrol bg-tahan-latar p-3 text-tahan">
-            <svg viewBox="0 0 16 16" className="mt-0.5 size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-              <path d="M8 2.5 14.5 13.5h-13zM8 6.5v3M8 11.5v.01" />
-            </svg>
+          <p key={p} className="mt-3 flex gap-2 rounded-kontrol bg-tahan-latar p-3 text-tahan">
+            <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
             {p}
           </p>
         ))}
@@ -173,23 +178,24 @@ function Baris({ akun, saya, ubah, buka }: BarisProps) {
     }
   }
   return (
-    <li className={`relative border-b border-garis py-2 pr-12 lebar:pr-0 ${kolom}`}>
-      <span className="font-semibold wrap-anywhere">
-        {akun.username}
-        {saya && <span className="font-normal text-teks-2"> (kamu)</span>}
+    <li className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 py-2 lebar:min-h-14 ${kolom}`}>
+      <span className="flex min-h-11 min-w-0 items-center gap-3 lebar:min-h-9">
+        <Inisial nama={akun.username} className="size-9" />
+        <span className="font-medium wrap-anywhere">
+          {akun.username}
+          {saya && <span className="font-normal text-teks-2"> (kamu)</span>}
+        </span>
       </span>
       <Batas akun={akun} simpan={(n) => coba({ daily_limit: n })} />
-      <Status nilai={akun.disabled ? 'nonaktif' : akun.used >= akun.daily_limit ? 'habis' : 'aktif'} />
+      <span className="max-lebar:col-start-2 max-lebar:row-start-2 max-lebar:justify-self-end">
+        <Status nilai={akun.disabled ? 'nonaktif' : akun.used >= akun.daily_limit ? 'habis' : 'aktif'} />
+      </span>
       {!saya && (
-        <div className="absolute top-2 right-0 lebar:static">
+        <div className="max-lebar:col-start-2 max-lebar:row-start-1 max-lebar:justify-self-end">
           <Menu
             label={`Tindakan untuk ${akun.username}`}
             tombol={
-              <svg viewBox="0 0 16 16" className="size-4" fill="currentColor" aria-hidden>
-                <circle cx="3" cy="8" r="1.5" />
-                <circle cx="8" cy="8" r="1.5" />
-                <circle cx="13" cy="8" r="1.5" />
-              </svg>
+              <Ellipsis className="size-4" aria-hidden />
             }
           >
             <button type="button" className={kelasIsiMenu} onClick={() => buka({ apa: 'reset', akun })}>
@@ -205,7 +211,7 @@ function Baris({ akun, saya, ubah, buka }: BarisProps) {
         </div>
       )}
       {galat && (
-        <p role="alert" className="text-kecil text-gagal lebar:col-span-full">
+        <p role="alert" className="col-span-full text-kecil text-gagal">
           {galat}
         </p>
       )}
@@ -225,13 +231,13 @@ function Batas({ akun, simpan }: { akun: Akun; simpan: (n: number) => Promise<bo
   }
   return (
     <form
-      className="my-1 flex items-center gap-2 tabular-nums lebar:my-0"
+      className="flex items-center gap-2 tabular-nums max-lebar:row-start-2 max-lebar:pl-12"
       onSubmit={(e) => {
         e.preventDefault()
         void kirim()
       }}
     >
-      <span>{akun.used} /</span>
+      <span className="min-w-9 lebar:text-right">{akun.used} /</span>
       <input
         type="number"
         inputMode="numeric"
@@ -244,9 +250,9 @@ function Batas({ akun, simpan }: { akun: Akun; simpan: (n: number) => Promise<bo
           setTersimpan(false)
         }}
         onBlur={kirim}
-        className="min-h-11 w-20 rounded-kontrol border border-batas bg-panel px-2 text-naskah hover:border-teks-2 lebar:min-h-9 lebar:text-dasar"
+        className="min-h-11 w-20 rounded-kontrol max-lebar:w-16 border border-batas bg-panel px-2 text-naskah hover:border-teks-2 lebar:min-h-9 lebar:text-dasar"
       />
-      <span className="text-teks-2 lebar:hidden">hari ini</span>
+      <span className={`whitespace-nowrap text-teks-2 lebar:hidden ${tersimpan ? 'hidden' : ''}`}>hari ini</span>
       <span role="status" className="text-kecil text-teks-2">
         {tersimpan && 'Tersimpan'}
       </span>
@@ -290,7 +296,7 @@ function PasswordAwal({ username, password, tutup }: { username: string; passwor
   const [salin, setSalin] = useState('')
   return (
     <Dialog judul={`Password awal ${username}`} tutup={tutup}>
-      <p className="rounded-kontrol bg-angkat p-3 text-naskah font-semibold break-all select-all">{password}</p>
+      <p className="rounded-kontrol bg-latar p-4 text-naskah font-semibold break-all select-all">{password}</p>
       <p className="mt-3">Password ini tidak bisa dilihat lagi setelah ditutup. {username} wajib menggantinya saat pertama masuk.</p>
       <div className="mt-5 flex items-center justify-end gap-2">
         <span role="status" className="mr-auto text-kecil text-teks-2">

@@ -83,7 +83,17 @@ const layar: Record<string, { alamat?: string; api: Record<string, Jawab | 'gant
       await expect(p.getByRole('navigation')).toHaveCount(0)
     },
   },
-  'ganti password': { alamat: '/password', api: masuk, lalu: (p) => expect(p.getByLabel('Password sekarang')).toBeVisible() },
+  'ganti password': {
+    alamat: '/password',
+    api: { ...masuk, 'GET /scripts': { isi: riwayat } },
+    lalu: async (p) => {
+      await expect(p.getByLabel('Password sekarang')).toBeVisible()
+      await bukaLaci(p)
+      await expect(p.getByRole('link', { name: 'Mercusuar' })).toBeVisible() // navigasi tetap ada
+      await expect(p.getByRole('link', { name: 'Studio', exact: true })).not.toHaveAttribute('aria-current')
+      if (p.viewportSize()!.width === 360) await p.keyboard.press('Escape')
+    },
+  },
   studio: { api: studio(sebagian), lalu: (p) => expect(p.getByRole('button', { name: 'Buat audio (4 request)' })).toBeEnabled() },
   'studio, naskah contoh': {
     api: { ...masuk, 'GET /scripts': { isi: [] }, 'POST /scripts': { isi: naskah([bagian('belum', contoh)], { body: contoh }) } },

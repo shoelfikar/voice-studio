@@ -44,13 +44,13 @@ export function Kerangka({ akun, penuh, keluar, children }: { akun: Akun; penuh?
     ...(akun.is_admin ? [{ ke: '/admin', nama: 'Admin', Gambar: Users }] : []),
   ]
   // Semua alamat naskah adalah halaman Studio.
-  const kini = halaman.some((h) => h.ke === alamat) ? alamat : '/'
+  const kini = alamat === '/password' || halaman.some((h) => h.ke === alamat) ? alamat : '/'
   const sisa = sisaJatah(akun)
 
-  const admin = kini === '/admin'
+  const perluMuat = kini === '/admin' || kini === '/password'
   useEffect(() => {
-    if (admin && !pustaka.isi()) pustaka.muat().catch(() => {}) // Studio dan Riwayat memuatnya sendiri
-  }, [admin])
+    if (perluMuat && !pustaka.isi()) pustaka.muat().catch(() => {}) // Studio dan Riwayat memuatnya sendiri
+  }, [perluMuat])
 
   const buka = (ke: string) => (e: MouseEvent) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey) return

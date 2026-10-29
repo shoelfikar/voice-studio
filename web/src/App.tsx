@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, Galat, pesan, sisaJatah, type Akun } from './api'
+import { Depan } from './components/Depan'
 import { Kerangka } from './components/Kerangka'
 import { Tombol } from './components/dasar/Tombol'
 import { Admin } from './pages/Admin'
@@ -47,20 +48,21 @@ export function App() {
       return <GantiPassword wajib selesai={muat} />
     case 'gagal':
       return (
-        <main className="mx-auto max-w-form p-4 pt-16">
-          <h1 className="text-judul font-semibold">Studio Suara tidak bisa dimuat</h1>
-          <p className="my-4 text-teks-2">{sesi.pesan}</p>
+        <Depan judul="Studio Suara tidak bisa dimuat">
+          <p className="mb-6 text-teks-2">{sesi.pesan}</p>
           <Tombol utama onClick={muat}>Coba lagi</Tombol>
-        </main>
+        </Depan>
       )
     case 'masuk': {
       const { akun } = sesi
-      if (alamat === '/password') return <GantiPassword selesai={muat} />
+      const password = alamat === '/password'
       const admin = alamat === '/admin' && akun.is_admin
       const riwayat = alamat === '/riwayat'
       return (
-        <Kerangka akun={akun} penuh={!admin && !riwayat} keluar={() => setSesi({ jenis: 'keluar' })}>
-          {admin ? (
+        <Kerangka akun={akun} penuh={!admin && !riwayat && !password} keluar={() => setSesi({ jenis: 'keluar' })}>
+          {password ? (
+            <GantiPassword selesai={muat} />
+          ) : admin ? (
             <Admin saya={akun} berubah={muat} />
           ) : riwayat ? (
             <Riwayat berubah={muat} />

@@ -1,7 +1,9 @@
+import { AudioLines, History, MessagesSquare } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { api, pesan } from '../api'
 import { Konfirmasi } from '../components/dasar/Konfirmasi'
-import { Tombol } from '../components/dasar/Tombol'
+import { GagalMuat, Kosong, Memuat } from '../components/dasar/Keadaan'
+import { Tombol, TombolHapus } from '../components/dasar/Tombol'
 import { pustaka, usePustaka, type Info } from '../pustaka'
 import { pergi } from '../useAlamat'
 
@@ -30,49 +32,51 @@ export function Riwayat({ berubah }: { berubah: () => Promise<void> }) {
 
   return (
     <>
-      <h1 className="mb-4 text-judul font-semibold">Riwayat</h1>
+      <h1 className="mb-6 text-judul font-semibold tracking-nama">Riwayat</h1>
       {galat ? (
-        <div role="alert" className="rounded-kontrol bg-gagal-latar p-4">
-          <p className="mb-2 text-gagal">{galat}</p>
-          <Tombol onClick={muat}>Coba lagi</Tombol>
-        </div>
+        <GagalMuat pesan={galat} ulang={muat} />
       ) : !daftar ? (
-        <div role="status" aria-label="Memuat riwayat">
-          {[0, 1, 2].map((i) => (
-            <div key={i} className="flex min-h-16 items-center border-b border-garis">
-              <span className="h-4 w-40 rounded-tag bg-angkat" />
-            </div>
-          ))}
-        </div>
+        <Memuat label="Memuat riwayat" />
       ) : daftar.length === 0 ? (
-        <div className="py-6">
-          <p className="mb-4 text-teks-2">Belum ada apa-apa di sini. Naskah yang kamu tulis di Studio muncul di halaman ini.</p>
-          <Tombol utama onClick={() => pergi('/')}>
-            Buka Studio
-          </Tombol>
-        </div>
+        <Kosong
+          Gambar={History}
+          aksi={
+            <Tombol utama onClick={() => pergi('/')}>
+              Buka Studio
+            </Tombol>
+          }
+        >
+          Belum ada apa-apa di sini. Naskah yang kamu tulis di Studio muncul di halaman ini.
+        </Kosong>
       ) : (
-        <ul aria-label="Naskah" className="border-t border-garis">
-          {daftar.map((n) => (
-            <li key={n.id} className="flex items-center gap-2 border-b border-garis">
-              <a
-                href={`/naskah/${n.id}`}
-                onClick={(e) => {
-                  if (e.metaKey || e.ctrlKey || e.shiftKey) return
-                  e.preventDefault()
-                  pergi(`/naskah/${n.id}`)
-                }}
-                className="min-w-0 flex-1 rounded-kontrol px-2 py-2 hover:bg-angkat lebar:grid lebar:grid-cols-[minmax(0,1fr)_6rem_7rem] lebar:items-center lebar:gap-4"
-              >
-                <span className="block truncate font-semibold">{n.title}</span>
-                <span className="text-kecil text-teks-2">{n.mode === 'dialog' ? 'Dialog' : 'Narasi'}</span>
-                <span className="text-kecil text-teks-2 max-lebar:before:content-[',_']">{tanggal(n.updated_at)}</span>
-              </a>
-              <Tombol onClick={() => setHapus(n)} aria-label={`Hapus ${n.title}`} className="shrink-0 px-3!">
-                Hapus
-              </Tombol>
-            </li>
-          ))}
+        <ul aria-label="Naskah" className="-mx-2">
+          {daftar.map((n) => {
+            const Gambar = n.mode === 'dialog' ? MessagesSquare : AudioLines
+            return (
+              <li key={n.id} className="flex items-center gap-1 rounded-kontrol pr-1 hover:bg-angkat">
+                <a
+                  href={`/naskah/${n.id}`}
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey) return
+                    e.preventDefault()
+                    pergi(`/naskah/${n.id}`)
+                  }}
+                  className="flex min-h-15 min-w-0 flex-1 items-center gap-3 rounded-kontrol px-2 py-2"
+                >
+                  <span className="grid size-9 shrink-0 place-items-center rounded-kontrol border border-garis bg-latar text-teks-2">
+                    <Gambar className="size-4.5" aria-hidden />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium">{n.title || 'Tanpa judul'}</span>
+                    <span className="block text-kecil text-teks-2">
+                      {n.mode === 'dialog' ? 'Dialog' : 'Narasi'}, {tanggal(n.updated_at)}
+                    </span>
+                  </span>
+                </a>
+                <TombolHapus label={`Hapus ${n.title || 'naskah tanpa judul'}`} onClick={() => setHapus(n)} />
+              </li>
+            )
+          })}
         </ul>
       )}
       {hapus && (

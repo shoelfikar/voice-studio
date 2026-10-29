@@ -1,3 +1,4 @@
+import { Trash2 } from 'lucide-react'
 import type { ComponentProps } from 'react'
 
 type Props = ComponentProps<'button'> & { utama?: boolean; bahaya?: boolean; garis?: boolean; sibuk?: string | false }
@@ -23,3 +24,10 @@ export function Tombol({ utama, bahaya, garis, sibuk, className = '', children, 
     </button>
   )
 }
+
+/** Tombol ikon untuk menghapus; `label` menyebut apa yang dihapus. */
+export const TombolHapus = ({ label, onClick }: { label: string; onClick: () => void }) => (
+  <Tombol onClick={onClick} aria-label={label} title={label} className="shrink-0 px-0! text-teks-2 hover:text-teks max-lebar:w-11 lebar:w-9">
+    <Trash2 className="size-4" aria-hidden />
+  </Tombol>
+)

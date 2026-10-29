@@ -1,11 +1,11 @@
-import { ChevronDown, Download, PanelRight, Pencil, Trash2, Users } from 'lucide-react'
+import { ChevronDown, Download, PanelRight, Pencil, Users } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, Galat, pesan, unduh } from '../api'
 import { BandingVersi } from '../components/BandingVersi'
 import { DaftarBagian } from '../components/DaftarBagian'
 import { Konfirmasi } from '../components/dasar/Konfirmasi'
 import { Pilihan } from '../components/dasar/Pilihan'
-import { Tombol } from '../components/dasar/Tombol'
+import { Tombol, TombolHapus } from '../components/dasar/Tombol'
 import { AturPembicara, EditorDialog } from '../components/EditorDialog'
 import { EditorNaskah } from '../components/EditorNaskah'
 import { TombolLaci } from '../components/Kerangka'
@@ -499,9 +499,7 @@ export function Studio({ akun, admin, sisa, berubah }: { akun: number; admin: bo
               ))}
             </Pilihan>
             {naskah.id && (
-              <Tombol onClick={hapus} aria-label="Hapus naskah ini" title="Hapus naskah ini" className="shrink-0 px-0! text-teks-2 hover:text-teks max-lebar:w-11 lebar:w-9">
-                <Trash2 className="size-4" aria-hidden />
-              </Tombol>
+              <TombolHapus label="Hapus naskah ini" onClick={hapus} />
             )}
           </div>
           <div className={`flex shrink-0 items-center justify-end p-2 [grid-area:aksi] lebar:p-0 ${mengetik ? 'max-lebar:hidden' : ''}`}>

@@ -1,0 +1,93 @@
+# Voice Studio
+
+A self-hosted text-to-speech studio for small teams. Write a script, add expression tags, give each speaker a voice, and listen back with every word highlighted as it is spoken. The Go backend and React frontend ship as one binary.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/images/dialogue-dark.png">
+  <img src=".github/images/dialogue-light.png" alt="A two-speaker dialogue in the studio. The word being spoken is highlighted, and the waveform below shows each speaker in their own color.">
+</picture>
+
+The interface is in Indonesian, where the app is called Studio Suara. Screenshots use sample data.
+
+## Features
+
+- **Narration and dialogue.** Up to 20,000 characters per narration, or up to 20 speakers taking turns.
+- **Expression control.** Bracketed cues such as `[ceria]` set the mood, and tags such as `<whisper>` or `<slow>` shape a phrase. Unclosed tags are caught before a request is spent.
+- **Edit one part at a time.** Long scripts are split into parts. Changing a sentence only regenerates the part it belongs to.
+- **Compare versions.** Every generated version of a part is kept, so you can listen to them and pick one.
+- **Word highlighting.** The script follows the audio, and the waveform is colored by voice.
+- **WAV download.** Parts are joined into one file once they all match the current script.
+- **Quota you can see.** Each action shows how many requests it costs. Admins set a daily limit per person, and work that runs out of quota waits instead of failing.
+- **Private by default.** Admins create the accounts. Scripts and audio are visible only to their owner, not to admins.
+
+| Narration, with one part to retry | On a phone |
+|---|---|
+| <img src=".github/images/narration.png" alt="A narration script with highlighted tags, the voice menu open, and one failed part offering a retry." width="620"> | <img src=".github/images/phone.png" alt="The studio on a phone in dark mode, playing the first part." width="200"> |
+
+## Getting started
+
+You need [Go](https://go.dev/dl/) 1.27 or newer, [Node.js](https://nodejs.org/) 22.12+, 24, or 26+, and an [OpenRouter API key](https://openrouter.ai/settings/keys).
+
+```bash
+git clone https://github.com/shoelfikar/voice-studio.git
+cd voice-studio
+make build
+./studio admin create alice
+```
+
+The last command prints a temporary password once. Start the server, then sign in at http://127.0.0.1:8080:
+
+```bash
+OPENROUTER_API_KEY=your-key ./studio
+```
+
+The server starts without a key too, but it cannot generate audio.
+
+### Quota
+
+Speech comes from `fish-audio/s3-pro:free` on OpenRouter, and the client refuses any model that is not free. Free models have [daily and per-minute limits](https://openrouter.ai/docs/api/reference/limits) that your whole team shares. Each part of a script costs one request.
+
+Your scripts are sent to OpenRouter and its provider to be spoken. Check your [OpenRouter privacy settings](https://openrouter.ai/settings/privacy) before using it for anything sensitive.
+
+### Voices
+
+Scripts use the model's default voice until an admin adds others from the public Fish Audio library on the Admin page. Library voices are uploaded by the public, and some imitate real people, so add only voices you are allowed to use.
+
+## Running it for a team
+
+| Flag | Default | Purpose |
+|---|---|---|
+| `-addr` | `127.0.0.1:8080` | Address to listen on |
+| `-data` | `data` | Folder for the database and audio files |
+| `-tls-cert`, `-tls-key` | | Serve HTTPS directly |
+| `-behind-proxy` | `false` | Trust an HTTPS proxy that sets `X-Forwarded-For` |
+
+The server refuses to listen beyond localhost unless you set up TLS or pass `-behind-proxy`. Use `-behind-proxy` only when the server can be reached through the proxy alone.
+
+To back up, stop the server and copy the data folder. Do this before upgrading as well: a newer version may update the database, and older versions cannot open it afterwards.
+
+## Development
+
+```bash
+npm --prefix web run dev                      # frontend with hot reload, needs ./studio running
+npx --prefix web playwright install chromium  # once, for browser tests
+make test                                     # Go, Vitest, and Playwright
+```
+
+Browser tests cover phone and laptop sizes in light and dark themes, including accessibility checks with axe. To use an installed Chromium-based browser, set `E2E_BROWSER` to its executable.
+
+| Path | Contents |
+|---|---|
+| `internal/web` | HTTP routes, sessions, and error messages |
+| `internal/store` | SQLite and audio files |
+| `internal/script` | Splitting scripts and checking tags |
+| `internal/queue` | Rate-limited generation queue |
+| `internal/openrouter`, `internal/fish` | API clients |
+| `internal/audio` | WAV joining and waveform peaks |
+| `web` | React, Vite, and Tailwind CSS frontend |
+
+SQLite runs through a pure Go driver, so the binary builds without cgo.
+
+## Status
+
+Narration, dialogue, playback, history, team voices, and account management work today. Voice cloning and speech-to-text are planned and not built yet. The app has been tested in Chromium on macOS only.

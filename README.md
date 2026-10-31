@@ -91,3 +91,7 @@ SQLite runs through a pure Go driver, so the binary builds without cgo.
 ## Status
 
 Narration, dialogue, playback, history, team voices, and account management work today. Voice cloning and speech-to-text are planned and not built yet. The app has been tested in Chromium on macOS only.
+
+## License
+
+[MIT](LICENSE)

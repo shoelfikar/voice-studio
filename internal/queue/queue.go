@@ -1,0 +1,179 @@
+// Package queue mengirim pekerjaan antre ke OpenRouter tanpa melewati batas per menitnya.
+package queue
+
+import (
+	"context"
+	"errors"
+	"log"
+	"net"
+	"net/http"
+	"sync"
+	"time"
+
+	"studio-suara/internal/audio"
+	"studio-suara/internal/openrouter"
+	"studio-suara/internal/store"
+)
+
+const (
+	gap      = 3 * time.Second // 20 request per menit
+	parallel = 4
+	maxTries = 3 // untuk 429 per menit
+)
+
+type Queue struct {
+	store  *store.Store
+	client *openrouter.Client
+	wake   chan struct{}
+
+	mu    sync.Mutex
+	next  time.Time      // request berikutnya paling cepat dikirim saat ini
+	tries map[string]int // jumlah 429 per menit untuk tiap pekerjaan
+}
+
+func New(st *store.Store, c *openrouter.Client) *Queue {
+	return &Queue{store: st, client: c, wake: make(chan struct{}, 1), tries: map[string]int{}}
+}
+
+// Wake memberi tahu bahwa ada pekerjaan baru.
+func (q *Queue) Wake() {
+	select {
+	case q.wake <- struct{}{}:
+	default:
+	}
+}
+
+// Run bekerja sampai ctx dibatalkan. Request yang sedang berjalan ikut dibatalkan, dan
+// pekerjaannya ditandai gagal saat Run berikutnya.
+func (q *Queue) Run(ctx context.Context) {
+	report(q.store.Recover())
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	slots := make(chan struct{}, parallel)
+	for {
+		select {
+		case slots <- struct{}{}:
+		case <-ctx.Done():
+			return
+		}
+		if !q.waitTurn(ctx) {
+			return
+		}
+		job, err := q.store.Claim()
+		if err != nil {
+			<-slots
+			var retry <-chan time.Time
+			if !errors.Is(err, store.ErrNotFound) {
+				report(err)
+				retry = time.After(10 * time.Second)
+			}
+			select {
+			case <-q.wake:
+			case <-retry:
+			case <-ctx.Done():
+				return
+			}
+			continue
+		}
+		q.delay(gap)
+		wg.Go(func() {
+			defer func() { <-slots }()
+			q.process(ctx, job)
+		})
+	}
+}
+
+// waitTurn menunggu giliran kirim. Gilirannya bisa mundur selama menunggu, karena 429.
+func (q *Queue) waitTurn(ctx context.Context) bool {
+	for {
+		q.mu.Lock()
+		d := time.Until(q.next)
+		q.mu.Unlock()
+		if d <= 0 {
+			return ctx.Err() == nil
+		}
+		select {
+		case <-time.After(d):
+		case <-ctx.Done():
+			return false
+		}
+	}
+}
+
+func (q *Queue) delay(d time.Duration) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if t := time.Now().Add(d); t.After(q.next) {
+		q.next = t
+	}
+}
+
+func (q *Queue) process(ctx context.Context, job store.Job) {
+	s, err := q.client.Speak(ctx, job.Text, job.Voice, job.Speed)
+	if err == nil {
+		err := q.store.Finish(job.ID, audio.WAV(s.PCM, s.Rate), s.Rate, audio.Length(s.PCM, s.Rate), s.Words)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			report(err, q.store.Fail(job.ID, store.FailedService, true))
+		}
+		q.forget(job.ID)
+		return
+	}
+	if ctx.Err() != nil {
+		return
+	}
+	log.Printf("antrean: %s: %v", job.ID, err)
+	e, answered := errors.AsType[*openrouter.Error](err)
+	if answered && e.Minute && q.again(job.ID) {
+		d := time.Until(e.Reset)
+		if d <= 0 || d > time.Minute { // tidak dikirim, atau jam server ini meleset
+			d = time.Minute
+		}
+		q.delay(d)
+		report(q.store.Requeue(job.ID))
+		q.Wake()
+		return
+	}
+	q.forget(job.ID)
+	switch {
+	case !answered:
+		code, counted := store.FailedService, true
+		if op, ok := errors.AsType[*net.OpError](err); ok && op.Op == "dial" {
+			code, counted = store.FailedUnreachable, false // sambungan tidak pernah terbuka
+		} else if n, ok := errors.AsType[net.Error](err); ok && n.Timeout() {
+			code = store.FailedNoAnswer
+		}
+		report(q.store.Fail(job.ID, code, counted))
+	case e.NoVoice:
+		report(q.store.Fail(job.ID, store.FailedVoice, false))
+	case e.Status == http.StatusTooManyRequests && !e.Minute:
+		report(q.store.Hold(job.ID, store.HeldAccount))
+	case e.Status == http.StatusPaymentRequired:
+		report(q.store.Hold(job.ID, store.HeldBudget))
+	case e.Status == http.StatusUnauthorized:
+		report(q.store.Hold(job.ID, store.HeldKey))
+	case e.Status == http.StatusNotFound:
+		report(q.store.Hold(job.ID, store.HeldModel))
+	default:
+		report(q.store.Fail(job.ID, store.FailedService, false))
+	}
+}
+
+// again mencatat satu 429 dan menjawab apakah pekerjaan ini masih boleh dicoba.
+func (q *Queue) again(id string) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.tries[id]++
+	return q.tries[id] < maxTries
+}
+
+func (q *Queue) forget(id string) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	delete(q.tries, id)
+}
+
+func report(errs ...error) {
+	if err := errors.Join(errs...); err != nil {
+		log.Printf("antrean: %v", err)
+	}
+}

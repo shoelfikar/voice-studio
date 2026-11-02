@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { Dialog } from '../src/naskah'
 import { akun, bagian, dialog, galat, isiDialog, kirimAudio, masuk, naskah, rincian, studio, tiru } from './tiru'
 
@@ -455,6 +455,29 @@ test('admin mencari dan menambah suara', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Ditambahkan: Narator Berita' })).toBeDisabled()
   await page.getByRole('button', { name: 'Selesai' }).click()
   await expect(page.getByLabel('Suara tim').getByText('Narator Berita')).toBeVisible()
+})
+
+test('ponsel: judul memakai ruang kosong, dan pemutar menyatu dengan tombol di bawahnya', async ({ page }) => {
+  test.skip(page.viewportSize()!.width !== 360, 'susunan ini hanya ada di ponsel')
+  await tiru(page, studio(naskah([bagian('selesai'), bagian('belum')], { title: 'Mercusuar di ujung teluk' })))
+  await page.goto('/')
+  const judul = page.getByRole('heading', { name: 'Mercusuar di ujung teluk' })
+  const utuh = () => judul.evaluate((e) => e.scrollWidth <= e.clientWidth)
+  const kotak = async (l: Locator) => (await l.boundingBox())!
+  const naskahnya = await kotak(page.getByLabel('Isi naskah'))
+  expect(await utuh()).toBe(true)
+
+  await page.getByRole('button', { name: 'Putar', exact: true }).click()
+  const baca = await kotak(page.getByLabel('Naskah yang diputar'))
+  expect([baca.y, baca.height]).toEqual([naskahnya.y, naskahnya.height]) // memutar tidak menggeser naskah atau tombol putar
+  expect(await utuh()).toBe(true)
+  const pemutar = await kotak(page.getByLabel('Pemutar', { exact: true }))
+  expect((await kotak(page.getByRole('button', { name: /^Buat audio/ }))).y - pemutar.y - pemutar.height).toBeLessThanOrEqual(8)
+
+  await expect(page.locator('[class*="grid-area:setelan"] svg:visible')).toHaveCount(1) // hanya pensil Sunting; panah pilihan ikut tersembunyi
+  await expect(page.getByLabel('Kecepatan')).toBeHidden()
+  await page.getByRole('button', { name: 'Sunting' }).click()
+  await expect(page.getByLabel('Kecepatan')).toBeVisible()
 })
 
 test('tombol Buat audio tetap dekat naskah, dan naskah panjang bergulir di atasnya', async ({ page }) => {

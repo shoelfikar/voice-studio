@@ -165,7 +165,7 @@ export function Pemutar({ bagian, urutan, kendali, speed, rincian, putar, childr
   const akhir = kendali.ruas.at(-1)
   const dibuka = bagian.find((b) => b.id === kini?.id)
   return (
-    <section aria-label="Pemutar" className={`m-2 flex items-center gap-3 rounded-panel border border-garis bg-panel p-2 shadow-panel [grid-area:pemutar] max-lebar:mt-0 lebar:gap-4 lebar:p-3 ${className}`}>
+    <section aria-label="Pemutar" className={`flex items-center gap-3 px-3 pt-3 [grid-area:pemutar] lebar:m-2 lebar:gap-4 lebar:rounded-panel lebar:border lebar:border-garis lebar:bg-panel lebar:p-3 lebar:shadow-panel ${className}`}>
       <TombolPutar utama main={suara.main} label={suara.main ? 'Jeda' : 'Putar'} onClick={putar} disabled={!kini} className={warnaSuara(dibuka ? urutan(dibuka) : 0)} />
       <div className="shrink-0 max-lebar:order-1 lebar:w-28">
         {kini && (

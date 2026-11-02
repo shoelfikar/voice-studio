@@ -388,10 +388,16 @@ export function Studio({ akun, admin, sisa, berubah }: { akun: number; admin: bo
     : ''
   const total = naskah.segments.length
   const dibanding = naskah.segments.find((b) => b.id === banding)
+  const tombolSunting = (className: string) => (
+    <Tombol garis onClick={sunting} className={`shrink-0 px-3.5! ${className}`}>
+      <Pencil className="size-4" aria-hidden />
+      Sunting
+    </Tombol>
+  )
 
   return (
-    <div className="kisi-studio">
-      <div className="flex min-w-0 items-center gap-1 pl-1 [grid-area:kontrol] lebar:sr-only">
+    <div className="kisi-studio" data-dok={(adaAudio && !mengetik) || undefined}>
+      <div className="flex min-w-0 items-center gap-1 py-1 pl-1 [grid-area:kontrol] lebar:sr-only">
         <TombolLaci />
         <div className="min-w-0 flex-1">
           <h1 className="truncate font-semibold tracking-nama">{naskah.title || 'Naskah baru'}</h1>
@@ -414,11 +420,8 @@ export function Studio({ akun, admin, sisa, berubah }: { akun: number; admin: bo
         >
           <PaletTag area={area} className={baca ? 'hidden' : mengetik ? '' : 'max-lebar:hidden'} />
           {baca && (
-            <div className="flex min-h-11 items-center gap-3 px-2 py-1 text-kecil text-teks-2 [grid-area:palet] lebar:mx-auto lebar:w-full lebar:max-w-naskah lebar:px-4">
-              <Tombol garis onClick={sunting} className="px-3.5! text-dasar text-teks">
-                <Pencil className="size-4" aria-hidden />
-                Sunting
-              </Tombol>
+            <div className={`flex min-h-11 items-center gap-3 px-4 py-1 text-kecil text-teks-2 [grid-area:palet] lebar:mx-auto lebar:w-full lebar:max-w-naskah ${tanpaSorotan ? '' : 'max-lebar:hidden'}`}>
+              {tombolSunting('text-dasar text-teks max-lebar:hidden')}
               {tanpaSorotan && <span role="status">Sorot kata tidak tersedia untuk bagian ini.</span>}
             </div>
           )}
@@ -479,27 +482,32 @@ export function Studio({ akun, admin, sisa, berubah }: { akun: number; admin: bo
           )}
         </div>
 
-        {/* Satu bilah selebar naskahnya; di ponsel setelannya ada di baris judul. */}
+        {/* Satu bilah selebar naskahnya; di ponsel setelannya ada di baris judul, dan digantikan tombol Sunting selama diputar. */}
         <div className={`contents lebar:mx-auto lebar:flex lebar:w-full lebar:max-w-naskah lebar:items-center lebar:justify-between lebar:px-4 lebar:gap-2 lebar:pt-1 ${adaAudio ? '' : 'lebar:pb-3'}`}>
           <div className="flex min-w-0 items-center justify-end gap-1 pr-1 [grid-area:setelan] lebar:-ml-2.5">
-            {isi.dialog && (
-              <Tombol onClick={() => setAturPembicara(true)} aria-label={`Pembicara: ${isi.dialog.speakers.length}`} className="shrink-0 gap-1.5! px-2.5!">
-                <Users className="size-4 text-teks-2" aria-hidden />
-                <span className="max-lebar:hidden">Pembicara:</span> {isi.dialog.speakers.length}
-              </Tombol>
-            )}
-            {!isi.dialog && (
-              <PilihSuara label="Suara" nilai={isi.voice ?? ''} ubah={(voice) => setIsi({ ...isi, voice })} daftar={suaraTim} admin={admin} className="max-lebar:shrink-0 lebar:max-w-48" kelasNama="max-lebar:hidden" />
-            )}
-            <Pilihan aria-label="Kecepatan" value={isi.speed} onChange={(e) => setIsi({ ...isi, speed: Number(e.target.value) })} className="tabular-nums max-lebar:text-naskah">
-              {kecepatan.map((k) => (
-                <option key={k} value={k}>
-                  {angka(k)}×
-                </option>
-              ))}
-            </Pilihan>
+            {baca && tombolSunting('mr-1 lebar:hidden')}
+            <div className={`flex min-w-0 items-center gap-1 ${baca ? 'max-lebar:hidden' : ''}`}>
+              {isi.dialog && (
+                <Tombol onClick={() => setAturPembicara(true)} aria-label={`Pembicara: ${isi.dialog.speakers.length}`} className="shrink-0 gap-1.5! px-2.5!">
+                  <Users className="size-4 text-teks-2" aria-hidden />
+                  <span className="max-lebar:hidden">Pembicara:</span> {isi.dialog.speakers.length}
+                </Tombol>
+              )}
+              {!isi.dialog && (
+                <PilihSuara label="Suara" nilai={isi.voice ?? ''} ubah={(voice) => setIsi({ ...isi, voice })} daftar={suaraTim} admin={admin} className="max-lebar:shrink-0 lebar:max-w-48" kelasNama="max-lebar:hidden" />
+              )}
+              <Pilihan aria-label="Kecepatan" value={isi.speed} onChange={(e) => setIsi({ ...isi, speed: Number(e.target.value) })} className="tabular-nums max-lebar:text-naskah">
+                {kecepatan.map((k) => (
+                  <option key={k} value={k}>
+                    {angka(k)}×
+                  </option>
+                ))}
+              </Pilihan>
+            </div>
             {naskah.id && (
-              <TombolHapus label="Hapus naskah ini" onClick={hapus} />
+              <span className="max-lebar:hidden">
+                <TombolHapus label="Hapus naskah ini" onClick={hapus} />
+              </span>
             )}
           </div>
           <div className={`flex shrink-0 items-center justify-end p-2 [grid-area:aksi] lebar:p-0 ${mengetik ? 'max-lebar:hidden' : ''}`}>

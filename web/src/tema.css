@@ -127,10 +127,19 @@
 @utility kisi-studio {
   display: grid;
   height: 100%;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto; /* tiga kolom, supaya lebar judul tidak ikut lebar tombol Buat audio */
   grid-template-rows: auto minmax(0, 1fr) auto auto auto auto auto;
-  grid-template-areas: "kontrol setelan" "editor editor" "palet palet" "daftar daftar" "pesan pesan" "ringkasan aksi" "pemutar pemutar";
+  grid-template-areas: "kontrol kontrol setelan" "editor editor editor" "palet palet palet" "daftar daftar daftar" "pesan pesan pesan" "pemutar pemutar pemutar" "ringkasan aksi aksi";
+  /* Dok: satu alas untuk pemutar dan tombol di bawahnya. */
+  @variant max-lebar {
+    &[data-dok]::before {
+      content: "";
+      grid-area: 6 / 1 / 8 / -1;
+      @apply rounded-t-panel bg-latar;
+    }
+  }
   @variant lebar {
+    grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows: auto minmax(0, 1fr) auto;
     grid-template-areas: "kolom ringkasan" "kolom daftar" "pemutar pemutar";
   }

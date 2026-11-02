@@ -45,7 +45,7 @@ const Paragraf = memo(function Paragraf({ id, teks, nama, words, warna, siap, lo
     lama.current = kata
   }, [aktif])
   return (
-    <div className={`mb-1 rounded-kontrol px-4 py-1.5 transition-colors duration-200 ${warna} ${dibuka ? 'bg-(--suara)/8' : ''} ${siap ? '' : 'text-teks-2'}`}>
+    <div className={`mb-1 rounded-kontrol px-4 py-1.5 max-lebar:mx-2 max-lebar:px-2 transition-colors duration-200 ${warna} ${dibuka ? 'bg-(--suara)/8' : ''} ${siap ? '' : 'text-teks-2'}`}>
       {nama && <p className="text-dasar font-medium text-(--suara)">{nama}</p>}
       <p
         ref={p}

@@ -10,14 +10,17 @@ import (
 	"fmt"
 	"io"
 	"mime"
+	"mime/multipart"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
 )
 
 const (
-	speechModel = "fish-audio/s3-pro:free"
+	speechModel     = "fish-audio/s3-pro:free"
+	transcribeModel = "fish-audio/transcribe-2-pro:free"
 	// Respons dengan timestamp dibatasi OpenRouter 10 MiB; sisanya ruang untuk JSON-nya.
 	maxResponse = 16 << 20
 )
@@ -87,7 +90,7 @@ func (c *Client) speak(ctx context.Context, model, text, voice string, speed flo
 		MediaType string `json:"media_type"`
 		Words     []Word `json:"words"`
 	}
-	if err := c.do(ctx, http.MethodPost, "/audio/speech", body, &out); err != nil {
+	if err := c.do(ctx, http.MethodPost, "/audio/speech", "application/json", body, &out); err != nil {
 		return Speech{}, err
 	}
 	kind, p, err := mime.ParseMediaType(out.MediaType)
@@ -105,6 +108,44 @@ func (c *Client) speak(ctx context.Context, model, text, voice string, speed flo
 	return Speech{pcm, rate, out.Words}, nil
 }
 
+// markerRE cocok dengan penanda yang disisipkan model, misalnya <|speaker:0|>.
+var markerRE = regexp.MustCompile(`\s*<\|[^|]*\|>\s*`)
+
+// Transcribe mengubah satu berkas WAV menjadi teks. language kosong berarti dideteksi model.
+func (c *Client) Transcribe(ctx context.Context, wav []byte, language string) (string, error) {
+	return c.transcribe(ctx, transcribeModel, wav, language)
+}
+
+func (c *Client) transcribe(ctx context.Context, model string, wav []byte, language string) (string, error) {
+	if !strings.HasSuffix(model, ":free") {
+		return "", fmt.Errorf("%w: %s", errPaid, model)
+	}
+	var body bytes.Buffer
+	w := multipart.NewWriter(&body)
+	err := w.WriteField("model", model)
+	if language != "" {
+		err = errors.Join(err, w.WriteField("language", language))
+	}
+	f, ferr := w.CreateFormFile("file", "rekaman.wav")
+	if err = errors.Join(err, ferr); err != nil {
+		return "", err
+	}
+	_, err = f.Write(wav)
+	if err = errors.Join(err, w.Close()); err != nil {
+		return "", err
+	}
+	var out struct {
+		Text *string `json:"text"`
+	}
+	if err := c.do(ctx, http.MethodPost, "/audio/transcriptions", w.FormDataContentType(), body.Bytes(), &out); err != nil {
+		return "", err
+	}
+	if out.Text == nil {
+		return "", errors.New("jawaban transkripsi tidak memuat teks")
+	}
+	return strings.TrimSpace(markerRE.ReplaceAllString(*out.Text, " ")), nil
+}
+
 // Quota adalah kuota harian model gratis untuk seluruh akun. Angkanya terlambat beberapa menit.
 type Quota struct {
 	Limit int `json:"limit"`
@@ -117,7 +158,7 @@ func (c *Client) Quota(ctx context.Context) (Quota, error) {
 			Daily *Quota `json:"free_model_daily_requests"`
 		}
 	}
-	if err := c.do(ctx, http.MethodGet, "/key", nil, &out); err != nil {
+	if err := c.do(ctx, http.MethodGet, "/key", "application/json", nil, &out); err != nil {
 		return Quota{}, err
 	}
 	if out.Data.Daily == nil {
@@ -126,7 +167,7 @@ func (c *Client) Quota(ctx context.Context) (Quota, error) {
 	return *out.Data.Daily, nil
 }
 
-func (c *Client) do(ctx context.Context, method, path string, body []byte, out any) error {
+func (c *Client) do(ctx context.Context, method, path, contentType string, body []byte, out any) error {
 	if c.key == "" {
 		return &Error{Status: http.StatusUnauthorized, Message: "OPENROUTER_API_KEY belum diisi"}
 	}
@@ -135,7 +176,7 @@ func (c *Client) do(ctx context.Context, method, path string, body []byte, out a
 		return err
 	}
 	r.Header.Set("Authorization", "Bearer "+c.key)
-	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("Content-Type", contentType)
 	res, err := c.http.Do(r)
 	if err != nil {
 		return err

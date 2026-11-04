@@ -1,12 +1,14 @@
 package openrouter
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -132,4 +134,52 @@ func TestTolakModelBerbayar(t *testing.T) {
 	if _, err := New("").Speak(t.Context(), "Halo", "", 1); err == nil {
 		t.Error("key kosong diterima")
 	}
+}
+
+func TestTranscribe(t *testing.T) {
+	c, r, _ := server(t, 200, "stt_200.json")
+	form := map[string]string{}
+	c.http.Transport = capture(func(req *http.Request) {
+		b, _ := io.ReadAll(req.Body)
+		req.Body = io.NopCloser(bytes.NewReader(b))
+		in := &http.Request{Method: "POST", Header: req.Header, Body: io.NopCloser(bytes.NewReader(b))}
+		if err := in.ParseMultipartForm(1 << 20); err != nil {
+			t.Error(err)
+			return
+		}
+		clear(form)
+		for k, v := range in.MultipartForm.Value {
+			form[k] = v[0]
+		}
+		f, _, _ := in.FormFile("file")
+		w, _ := io.ReadAll(f)
+		form["file"] = string(w)
+	})
+	text, err := c.Transcribe(t.Context(), []byte("RIFF"), "id")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "Selamat pagi, semuanya. Hari ini kita membuka cerita lama dari pesisir utara. Kapal terakhir belum juga pulang, dan lampu mercusuar berputar pelan."; text != want {
+		t.Errorf("teks %q", text)
+	}
+	if r.URL.Path != "/audio/transcriptions" || !reflect.DeepEqual(form, map[string]string{"model": transcribeModel, "language": "id", "file": "RIFF"}) {
+		t.Errorf("%s %v", r.URL, form)
+	}
+	if _, err := c.Transcribe(t.Context(), []byte("RIFF"), ""); err != nil || form["language"] != "" {
+		t.Errorf("bahasa otomatis: %v (%v)", form, err)
+	}
+	if _, err := c.transcribe(t.Context(), "fish-audio/transcribe-2-pro", nil, ""); !errors.Is(err, errPaid) {
+		t.Error(err)
+	}
+	c, _, _ = server(t, 200, "key_200.json")
+	if _, err := c.Transcribe(t.Context(), nil, ""); err == nil {
+		t.Error("jawaban tanpa teks diterima")
+	}
+}
+
+type capture func(*http.Request)
+
+func (f capture) RoundTrip(r *http.Request) (*http.Response, error) {
+	f(r)
+	return http.DefaultTransport.RoundTrip(r)
 }

@@ -80,7 +80,7 @@ func TestSuaraNaskah(t *testing.T) {
 	a.do(c, "POST", "/api/scripts/"+x.ID+"/generate", pilih(x.Segments[0].ID), 200)
 	if j, err := a.s.Claim(); err != nil || j.Voice != wanita {
 		t.Fatalf("%+v %v", j, err)
-	} else if err := a.s.Fail(j.ID, store.FailedVoice, false); err != nil {
+	} else if err := a.s.Fail(j, store.FailedVoice, false); err != nil {
 		t.Fatal(err)
 	}
 	a.used(c, 1)

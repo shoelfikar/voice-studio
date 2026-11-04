@@ -4,9 +4,11 @@ package queue
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"log"
 	"net"
 	"net/http"
+	"os"
 	"sync"
 	"time"
 
@@ -108,12 +110,27 @@ func (q *Queue) delay(d time.Duration) {
 	}
 }
 
-func (q *Queue) process(ctx context.Context, job store.Job) {
+// send mengirim satu request dan mengembalikan cara menyimpan hasilnya.
+func (q *Queue) send(ctx context.Context, job store.Job) (save func() error, err error) {
+	if job.Upload != "" {
+		wav, err := os.ReadFile(job.Upload)
+		if err != nil {
+			return nil, err
+		}
+		text, err := q.client.Transcribe(ctx, wav, job.Language)
+		return func() error { return q.store.FinishPart(job.ID, text) }, err
+	}
 	s, err := q.client.Speak(ctx, job.Text, job.Voice, job.Speed)
+	return func() error {
+		return q.store.Finish(job.ID, audio.WAV(s.PCM, s.Rate), s.Rate, audio.Length(s.PCM, s.Rate), s.Words)
+	}, err
+}
+
+func (q *Queue) process(ctx context.Context, job store.Job) {
+	save, err := q.send(ctx, job)
 	if err == nil {
-		err := q.store.Finish(job.ID, audio.WAV(s.PCM, s.Rate), s.Rate, audio.Length(s.PCM, s.Rate), s.Words)
-		if err != nil && !errors.Is(err, store.ErrNotFound) {
-			report(err, q.store.Fail(job.ID, store.FailedService, true))
+		if err := save(); err != nil && !errors.Is(err, store.ErrNotFound) {
+			report(err, q.store.Fail(job, store.FailedService, true))
 		}
 		q.forget(job.ID)
 		return
@@ -129,7 +146,7 @@ func (q *Queue) process(ctx context.Context, job store.Job) {
 			d = time.Minute
 		}
 		q.delay(d)
-		report(q.store.Requeue(job.ID))
+		report(q.store.Requeue(job))
 		q.Wake()
 		return
 	}
@@ -139,22 +156,24 @@ func (q *Queue) process(ctx context.Context, job store.Job) {
 		code, counted := store.FailedService, true
 		if op, ok := errors.AsType[*net.OpError](err); ok && op.Op == "dial" {
 			code, counted = store.FailedUnreachable, false // sambungan tidak pernah terbuka
+		} else if _, ok := errors.AsType[*fs.PathError](err); ok {
+			counted = false // rekamannya tidak terbaca, jadi tidak ada yang dikirim
 		} else if n, ok := errors.AsType[net.Error](err); ok && n.Timeout() {
 			code = store.FailedNoAnswer
 		}
-		report(q.store.Fail(job.ID, code, counted))
+		report(q.store.Fail(job, code, counted))
 	case e.NoVoice:
-		report(q.store.Fail(job.ID, store.FailedVoice, false))
+		report(q.store.Fail(job, store.FailedVoice, false))
 	case e.Status == http.StatusTooManyRequests && !e.Minute:
-		report(q.store.Hold(job.ID, store.HeldAccount))
+		report(q.store.Hold(job, store.HeldAccount))
 	case e.Status == http.StatusPaymentRequired:
-		report(q.store.Hold(job.ID, store.HeldBudget))
+		report(q.store.Hold(job, store.HeldBudget))
 	case e.Status == http.StatusUnauthorized:
-		report(q.store.Hold(job.ID, store.HeldKey))
+		report(q.store.Hold(job, store.HeldKey))
 	case e.Status == http.StatusNotFound:
-		report(q.store.Hold(job.ID, store.HeldModel))
+		report(q.store.Hold(job, store.HeldModel))
 	default:
-		report(q.store.Fail(job.ID, store.FailedService, false))
+		report(q.store.Fail(job, store.FailedService, false))
 	}
 }
 

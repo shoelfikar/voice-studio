@@ -28,7 +28,7 @@ func transcribe(t *testing.T, answer func(part string) (*http.Response, error), 
 		}
 		uploads = append(uploads, store.Upload{ID: id, Duration: time.Minute})
 	}
-	x, err := e.st.CreateTranscript(e.user, "", "id", uploads)
+	x, err := e.st.CreateTranscript(e.user, "", "id", uploads, len(uploads))
 	if err != nil {
 		t.Fatal(err)
 	}

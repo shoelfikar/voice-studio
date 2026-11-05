@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -44,11 +45,12 @@ func (s *server) getTranscript(w http.ResponseWriter, r *http.Request, u store.U
 	send(w, 200, out)
 }
 
-// createTranscript menerima title, language, lalu potongan rekaman sesuai urutannya.
+// createTranscript menerima title, language, requests, lalu potongan rekaman sesuai urutannya.
+// requests adalah jumlah request yang dilihat pengguna; potongan selebihnya ditahan.
 func (s *server) createTranscript(w http.ResponseWriter, r *http.Request, u store.User) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxUpload)
-	title, language, parts, err := s.readUpload(r)
-	if err == nil && len(parts) == 0 {
+	in, parts, err := s.readUpload(r)
+	if err == nil && (len(parts) == 0 || in.requests < 0 || in.requests > len(parts)) {
 		err = errUpload
 	}
 	if err != nil {
@@ -66,9 +68,9 @@ func (s *server) createTranscript(w http.ResponseWriter, r *http.Request, u stor
 		}
 		return
 	}
-	out, err := s.Store.CreateTranscript(u.ID, title, language, parts)
+	out, err := s.Store.CreateTranscript(u.ID, cutTitle(in.title), in.language, parts, in.requests)
 	if errors.Is(err, store.ErrQuota) {
-		failQuota(w, u, len(parts))
+		failQuota(w, u, in.requests)
 		return
 	}
 	if err != nil {
@@ -84,11 +86,16 @@ var (
 	errTooLong = errors.New("rekaman terlalu panjang")
 )
 
+type uploadForm struct {
+	title, language string
+	requests        int
+}
+
 // readUpload menulis potongan langsung ke disk. Yang sudah tertulis dikembalikan juga saat gagal.
-func (s *server) readUpload(r *http.Request) (title, language string, parts []store.Upload, err error) {
+func (s *server) readUpload(r *http.Request) (in uploadForm, parts []store.Upload, err error) {
 	m, err := r.MultipartReader()
 	if err != nil {
-		return "", "", nil, errUpload
+		return in, nil, errUpload
 	}
 	var total time.Duration
 	for {
@@ -97,45 +104,49 @@ func (s *server) readUpload(r *http.Request) (title, language string, parts []st
 			break
 		}
 		if err != nil {
-			return "", "", parts, badUpload(err)
+			return in, parts, badUpload(err)
 		}
 		if name := p.FormName(); name != "part" {
 			b, err := io.ReadAll(io.LimitReader(p, 4<<10))
 			switch {
 			case err != nil:
-				return "", "", parts, badUpload(err)
+				return in, parts, badUpload(err)
 			case name == "title":
-				title = string(b)
+				in.title = string(b)
 			case name == "language" && languageRE.Match(b):
-				language = string(b)
+				in.language = string(b)
+			case name == "requests":
+				if in.requests, err = strconv.Atoi(string(b)); err != nil {
+					return in, parts, errUpload
+				}
 			default:
-				return "", "", parts, errUpload
+				return in, parts, errUpload
 			}
 			continue
 		}
 		head := make([]byte, audio.HeaderSize)
 		if _, err := io.ReadFull(p, head); err != nil {
-			return "", "", parts, badUpload(err)
+			return in, parts, badUpload(err)
 		}
 		n, ok := audio.ReadHeader(head, uploadRate)
 		if !ok || n > maxPart-audio.HeaderSize || len(parts) == maxParts {
-			return "", "", parts, errUpload
+			return in, parts, errUpload
 		}
 		d := time.Duration(n/2) * time.Second / uploadRate
 		if total += d; total > maxDuration {
-			return "", "", parts, errTooLong
+			return in, parts, errTooLong
 		}
 		c := &counter{r: io.LimitReader(p, n+1)}
 		id, err := s.Store.SaveUpload(io.MultiReader(bytes.NewReader(head), c))
 		if err != nil {
-			return "", "", parts, badUpload(err)
+			return in, parts, badUpload(err)
 		}
 		parts = append(parts, store.Upload{ID: id, Duration: d})
 		if c.n != n {
-			return "", "", parts, errUpload
+			return in, parts, errUpload
 		}
 	}
-	return cutTitle(title), language, parts, nil
+	return in, parts, nil
 }
 
 // badUpload membedakan kiriman yang terpotong dari kegagalan server.

@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -20,12 +21,12 @@ func wav(d time.Duration) []byte {
 	return audio.WAV(make([]byte, 2*int(d*uploadRate/time.Second)), uploadRate)
 }
 
-// unggah mengirim rekaman seperti browser. Isian ditulis "nama=nilai".
+// unggah mengirim rekaman seperti browser. Isian ditulis "nama=nilai"; requests bawaannya semua potongan.
 func (a *app) unggah(c *http.Cookie, want int, fields []string, parts ...[]byte) *httptest.ResponseRecorder {
 	a.t.Helper()
 	var b bytes.Buffer
 	w := multipart.NewWriter(&b)
-	for _, f := range fields {
+	for _, f := range append([]string{"requests=" + strconv.Itoa(len(parts))}, fields...) {
 		k, v, _ := strings.Cut(f, "=")
 		w.WriteField(k, v)
 	}
@@ -128,6 +129,8 @@ func TestUnggahanDitolak(t *testing.T) {
 		"potongan terlalu besar": {400, "rekaman", nil, longer(14*time.Minute, 1)},
 		"lebih dari 30 menit":    {413, "terlalu_panjang", nil, longer(10*time.Minute+time.Second, 3)},
 		"terlalu banyak":         {400, "rekaman", nil, longer(time.Second, maxParts+1)},
+		"request berlebih":       {400, "rekaman", []string{"requests=2"}, [][]byte{ok}},
+		"request bukan angka":    {400, "rekaman", []string{"requests=x"}, [][]byte{ok}},
 		"jatah kurang":           {409, "jatah_kurang", nil, [][]byte{ok, ok}},
 	} {
 		if k := code(a.unggah(c, x.status, x.fields, x.parts...)); k != x.code {
@@ -142,7 +145,7 @@ func TestUnggahanDitolak(t *testing.T) {
 	if bangun != 0 {
 		t.Error("antrean dibangunkan")
 	}
-	a.unggah(c, 201, []string{"language="}, ok)
+	a.unggah(c, 201, []string{"language=", "requests=1"}, ok, ok)
 	a.used(c, 1)
 	if bangun != 1 {
 		t.Error("antrean tidak dibangunkan")

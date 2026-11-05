@@ -17,6 +17,7 @@ type TranscriptInfo struct {
 	CreatedAt string `json:"created_at"`
 	Parts     int    `json:"part_count"`
 	Done      int    `json:"done_count"`
+	Active    int    `json:"active"` // antre atau sedang dikerjakan
 }
 
 type Transcript struct {
@@ -70,9 +71,10 @@ func (s *Store) DropUploads(uploads []Upload) error {
 	return removeAll(paths)
 }
 
-// CreateTranscript memesan jatah lalu mengantrekan semua potongan, atau tidak sama sekali.
-// Potongannya menjadi milik store, juga saat gagal.
-func (s *Store) CreateTranscript(userID int64, title, language string, uploads []Upload) (out Transcript, err error) {
+// CreateTranscript menyimpan semua potongan, lalu memesan jatah dan mengantrekan yang pertama
+// sebanyak queued. Sisanya ditahan sampai dilanjutkan, supaya rekaman tidak hilang saat jatah
+// kurang. Potongannya menjadi milik store, juga saat gagal.
+func (s *Store) CreateTranscript(userID int64, title, language string, uploads []Upload, queued int) (out Transcript, err error) {
 	defer func() {
 		if err != nil {
 			err = errors.Join(err, s.DropUploads(uploads))
@@ -90,13 +92,17 @@ func (s *Store) CreateTranscript(userID int64, title, language string, uploads [
 		}
 		var start time.Duration
 		for i, u := range uploads {
-			if _, err := tx.Exec(`INSERT INTO transcript_parts (id, transcript_id, position, status, quota_day, queued_at, start_ms, duration_ms)
-				VALUES (?, ?, ?, 'antre', ?, ?, ?, ?)`, u.ID, id, i, today(), now, start.Milliseconds(), u.Duration.Milliseconds()); err != nil {
+			status, code, day := "antre", "", today()
+			if i >= queued {
+				status, code, day = "tertahan", HeldUser, ""
+			}
+			if _, err := tx.Exec(`INSERT INTO transcript_parts (id, transcript_id, position, status, error, quota_day, queued_at, start_ms, duration_ms)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, u.ID, id, i, status, code, day, now, start.Milliseconds(), u.Duration.Milliseconds()); err != nil {
 				return err
 			}
 			start += u.Duration
 		}
-		if err := reserve(tx, userID, len(uploads)); err != nil {
+		if err := reserve(tx, userID, queued); err != nil {
 			return err
 		}
 		out, err = loadTranscript(tx, userID, id)
@@ -106,7 +112,8 @@ func (s *Store) CreateTranscript(userID int64, title, language string, uploads [
 }
 
 func (s *Store) Transcripts(userID int64) ([]TranscriptInfo, error) {
-	rows, err := s.db.Query(`SELECT t.id, t.title, t.created_at, count(p.id), COALESCE(sum(p.status = 'selesai'), 0)
+	rows, err := s.db.Query(`SELECT t.id, t.title, t.created_at, count(p.id), COALESCE(sum(p.status = 'selesai'), 0),
+			COALESCE(sum(p.status IN ('antre', 'dibuat')), 0)
 		FROM transcripts t LEFT JOIN transcript_parts p ON p.transcript_id = t.id
 		WHERE t.user_id = ? GROUP BY t.id ORDER BY t.created_at DESC, t.rowid DESC`, userID)
 	if err != nil {
@@ -116,7 +123,7 @@ func (s *Store) Transcripts(userID int64) ([]TranscriptInfo, error) {
 	out := []TranscriptInfo{}
 	for rows.Next() {
 		var i TranscriptInfo
-		if err := rows.Scan(&i.ID, &i.Title, &i.CreatedAt, &i.Parts, &i.Done); err != nil {
+		if err := rows.Scan(&i.ID, &i.Title, &i.CreatedAt, &i.Parts, &i.Done, &i.Active); err != nil {
 			return nil, err
 		}
 		out = append(out, i)

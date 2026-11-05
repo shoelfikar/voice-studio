@@ -21,7 +21,7 @@ func unggah(s *Store, user int64, n int) (Transcript, error) {
 		}
 		parts = append(parts, Upload{id, 5 * time.Minute})
 	}
-	return s.CreateTranscript(user, "Rapat", "id", parts)
+	return s.CreateTranscript(user, "Rapat", "id", parts, n)
 }
 
 func transkrip(t *testing.T, s *Store, user int64, n int) Transcript {
@@ -95,6 +95,29 @@ func TestTranskripJatahKurang(t *testing.T) {
 	used(t, s, user, 0)
 	if l, err := s.Transcripts(user); err != nil || len(l) != 0 {
 		t.Errorf("%v %v", l, err)
+	}
+}
+
+// Rekaman dari mikrofon tidak punya salinan lain, jadi tetap disimpan saat jatah kurang.
+func TestSebagianDitahan(t *testing.T) {
+	s := open(t, t.TempDir())
+	user, _ := naskah(t, s, "raka", 1, 0)
+	var parts []Upload
+	for range 2 {
+		id, err := s.SaveUpload(strings.NewReader("RIFF"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		parts = append(parts, Upload{id, time.Minute})
+	}
+	x, err := s.CreateTranscript(user, "", "", parts, 1)
+	if err != nil || fmt.Sprint(x.keadaan()) != "[antre tertahan/jatah_pribadi]" {
+		t.Errorf("%v (%v)", x.keadaan(), err)
+	}
+	rekaman(t, s, 2)
+	used(t, s, user, 1)
+	if l, err := s.Transcripts(user); err != nil || len(l) != 1 || l[0].Parts != 2 || l[0].Active != 1 {
+		t.Errorf("%+v (%v)", l, err)
 	}
 }
 

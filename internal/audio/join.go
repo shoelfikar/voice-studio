@@ -16,13 +16,13 @@ type Joined struct {
 
 // Join memeriksa ukuran semua berkas. Sample rate semuanya harus sama dengan rate.
 func Join(paths []string, rate int) (Joined, error) {
-	j := Joined{Size: headerSize, paths: paths, rate: rate}
+	j := Joined{Size: HeaderSize, paths: paths, rate: rate}
 	for _, p := range paths {
 		fi, err := os.Stat(p)
 		if err != nil {
 			return j, err
 		}
-		n := fi.Size() - headerSize
+		n := fi.Size() - HeaderSize
 		j.pcm = append(j.pcm, n)
 		j.Size += n
 	}
@@ -31,7 +31,7 @@ func Join(paths []string, rate int) (Joined, error) {
 
 // WriteTo membaca berkas satu per satu, jadi hasil yang panjang tidak ditampung di memori.
 func (j Joined) WriteTo(w io.Writer) (int64, error) {
-	k, err := w.Write(header(j.Size-headerSize, j.rate))
+	k, err := w.Write(header(j.Size-HeaderSize, j.rate))
 	n := int64(k)
 	for i, p := range j.paths {
 		if err != nil {
@@ -50,7 +50,7 @@ func copyPCM(w io.Writer, path string, n int64) (int64, error) {
 		return 0, err
 	}
 	defer f.Close()
-	if _, err := f.Seek(headerSize, io.SeekStart); err != nil {
+	if _, err := f.Seek(HeaderSize, io.SeekStart); err != nil {
 		return 0, err
 	}
 	return io.CopyN(w, f, n)
@@ -64,7 +64,7 @@ func Peaks(path string) ([]int, error) {
 	if err != nil {
 		return nil, err
 	}
-	b = b[min(headerSize, len(b)):]
+	b = b[min(HeaderSize, len(b)):]
 	out := make([]int, peakCount)
 	total := len(b) / 2
 	for i := range total {

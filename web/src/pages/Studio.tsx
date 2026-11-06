@@ -17,6 +17,7 @@ import { aktif, alasanUnduh, contoh, contohDialog, jumlahKarakter, perluDibuat, 
 import { pustaka } from '../pustaka'
 import { useDaftarSuara } from '../suara'
 import { gantiAlamat, useAlamat } from '../useAlamat'
+import { useGantiHari } from '../useGantiHari'
 import { usePemutar, useRincian } from '../usePemutar'
 
 type Tanya = { judul: string; teks: string; aksi: string; sibuk?: string; bahaya?: boolean; jalankan: () => Promise<void> }
@@ -27,7 +28,6 @@ const beda = (a: Isi, b: Isi) => a.body !== b.body || a.dialog !== b.dialog || a
 const kecepatan = Array.from({ length: 16 }, (_, i) => (i + 5) / 10)
 const angka = (n: number) => n.toLocaleString('id-ID', { minimumFractionDigits: 1 })
 const ambilIsi = ({ body, voice, dialog, speed }: Isi): Isi => ({ body, voice, dialog, speed })
-const hariIni = () => new Date().toISOString().slice(0, 10)
 
 /** Suntingan yang belum sempat tersimpan saat halaman ditutup, misalnya karena sesinya berakhir. */
 let draf: { akun: number; id: string; isi: Isi } | undefined
@@ -200,17 +200,10 @@ export function Studio({ akun, admin, sisa, berubah }: { akun: number; admin: bo
     }
   }, [berjalan, segarkan, berubah])
 
-  useEffect(() => {
-    // Kuota direset pukul 00.00 UTC, juga saat halaman ini dibiarkan terbuka.
-    let hari = hariIni()
-    const t = setInterval(() => {
-      if (hari === hariIni()) return
-      hari = hariIni()
-      berubah()
-      segarkan().catch(() => {})
-    }, 30_000)
-    return () => clearInterval(t)
-  }, [berubah, segarkan])
+  useGantiHari(() => {
+    berubah()
+    segarkan().catch(() => {})
+  })
 
   useEffect(() => {
     // Safari iOS menaruh keyboard di atas halaman, jadi tingginya diikuti sendiri.

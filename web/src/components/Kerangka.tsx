@@ -1,7 +1,8 @@
-import { AudioLines, ChevronsUpDown, History, Menu as IkonMenu, PanelLeft, Plus, Users, type LucideIcon } from 'lucide-react'
+import { AudioLines, ChevronsUpDown, History, Menu as IkonMenu, Mic, PanelLeft, Plus, Users, type LucideIcon } from 'lucide-react'
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { api, pesan, sisaJatah, type Akun } from '../api'
-import { pustaka, usePustaka } from '../pustaka'
+import { useRekaman } from '../audio/rekaman'
+import { pustaka, useDaftar } from '../pustaka'
 import { gantiAlamat, useAlamat } from '../useAlamat'
 import { Inisial } from './dasar/Inisial'
 import { kelasIsiMenu, Menu } from './dasar/Menu'
@@ -37,17 +38,20 @@ export function Kerangka({ akun, penuh, keluar, children }: { akun: Akun; penuh?
   const [alamat, pergi] = useAlamat()
   const laci = useRef<HTMLElement>(null)
   const [ciut, setCiut] = useState(() => localStorage.getItem('sidebar') === 'ciut')
-  const naskah = usePustaka()
+  const naskah = useDaftar(pustaka)
+  const merekam = useRekaman().jenis === 'merekam'
   const halaman: { ke: string; nama: string; Gambar: LucideIcon }[] = [
     { ke: '/', nama: 'Studio', Gambar: AudioLines },
+    { ke: '/transkripsi', nama: 'Transkripsi', Gambar: Mic },
     { ke: '/riwayat', nama: 'Riwayat', Gambar: History },
     ...(akun.is_admin ? [{ ke: '/admin', nama: 'Admin', Gambar: Users }] : []),
   ]
-  // Semua alamat naskah adalah halaman Studio.
-  const kini = alamat === '/password' || halaman.some((h) => h.ke === alamat) ? alamat : '/'
+  // /transkripsi/<id> tetap halaman Transkripsi, dan semua alamat naskah adalah halaman Studio.
+  const induk = alamat.replace(/^(\/transkripsi)\/.*/, '$1')
+  const kini = induk === '/password' || halaman.some((h) => h.ke === induk) ? induk : '/'
   const sisa = sisaJatah(akun)
 
-  const perluMuat = kini === '/admin' || kini === '/password'
+  const perluMuat = kini === '/admin' || kini === '/password' || kini === '/transkripsi'
   useEffect(() => {
     if (perluMuat && !pustaka.isi()) pustaka.muat().catch(() => {}) // Studio dan Riwayat memuatnya sendiri
   }, [perluMuat])
@@ -56,9 +60,9 @@ export function Kerangka({ akun, penuh, keluar, children }: { akun: Akun; penuh?
     if (e.metaKey || e.ctrlKey || e.shiftKey) return
     e.preventDefault()
     laci.current!.hidePopover()
-    if (ke === kini || ke === alamat) return
+    if (ke === alamat || (ke === '/' && kini === '/')) return
     // Dari naskah ke naskah tidak menambah riwayat, jadi tombol kembali tetap menuju halaman sebelumnya.
-    if (penuh && !halaman.some((h) => h.ke === ke) && ke !== '/password') gantiAlamat(ke)
+    if (kini === '/' && !halaman.some((h) => h.ke === ke) && ke !== '/password') gantiAlamat(ke)
     else pergi(ke)
   }
   const label = ciut ? 'lebar:sr-only' : 'truncate'
@@ -109,6 +113,12 @@ export function Kerangka({ akun, penuh, keluar, children }: { akun: Akun; penuh?
               <a href={ke} onClick={buka(ke)} title={petunjuk(nama)} aria-current={ke === kini ? 'page' : undefined} className={`${kelasBaris} text-teks-2 aria-[current=page]:bg-angkat aria-[current=page]:font-medium aria-[current=page]:text-teks`}>
                 <Gambar className="size-4.5 shrink-0" aria-hidden />
                 <span className={label}>{nama}</span>
+                {ke === '/transkripsi' && merekam && (
+                  <span className={`ml-auto flex items-center gap-1.5 text-kecil text-gagal ${ciut ? 'lebar:sr-only' : ''}`}>
+                    <span className="size-2 rounded-bulat bg-gagal" />
+                    Merekam
+                  </span>
+                )}
               </a>
             </li>
           ))}

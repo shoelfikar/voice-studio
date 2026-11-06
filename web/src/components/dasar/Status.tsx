@@ -9,6 +9,7 @@ const rupa: Record<string, { warna: string; teks: string; Gambar?: LucideIcon; g
   berubah: { warna: 'text-tahan', teks: 'Berubah', Gambar: Pencil },
   antre: { warna: 'text-teks-2', teks: 'Antre', Gambar: Circle },
   dibuat: { warna: 'text-teks', teks: 'Dibuat', Gambar: LoaderCircle, gerak: 'animate-spin' },
+  ditranskripsi: { warna: 'text-teks', teks: 'Ditranskripsi', Gambar: LoaderCircle, gerak: 'animate-spin' },
   selesai: { warna: 'text-selesai', teks: 'Selesai', Gambar: Check },
   gagal: { warna: 'text-gagal', teks: 'Gagal', Gambar: CircleAlert },
   tertahan: { warna: 'text-tahan', teks: 'Tertahan', Gambar: Pause },

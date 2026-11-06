@@ -11,7 +11,7 @@ import (
 	"studio-suara/internal/script"
 )
 
-// Kode alasan di takes.error. Teks untuk pengguna dibuat di antarmuka.
+// Kode alasan di takes.error dan transcript_parts.error. Teks untuk pengguna dibuat di antarmuka.
 const (
 	HeldUser    = "jatah_pribadi"
 	HeldAccount = "kuota_akun"
@@ -32,13 +32,31 @@ var (
 	ErrVoice   = errors.New("suara sudah dicabut admin")
 )
 
-// Job adalah satu versi audio yang sedang dikerjakan.
+// Job adalah satu request ke OpenRouter: membuat satu versi audio, atau mentranskripsi satu potongan.
 type Job struct {
 	ID    string
 	Text  string
 	Voice string // kosong berarti suara bawaan
 	Speed float64
+
+	Upload   string // berkas potongan rekaman; kosong berarti pekerjaan ini membuat audio
+	Language string // kosong berarti dideteksi
 }
+
+// jobTable adalah tabel yang barisnya sekaligus pekerjaan. from memberi alias t untuk barisnya
+// dan s untuk pemiliknya.
+type jobTable struct{ name, from string }
+
+var (
+	takes    = jobTable{"takes", "takes t JOIN segments g ON g.id = t.segment_id JOIN scripts s ON s.id = g.script_id"}
+	parts    = jobTable{"transcript_parts", "transcript_parts t JOIN transcripts s ON s.id = t.transcript_id"}
+	allJobs  = []jobTable{takes, parts}
+	jobQuery = `SELECT 'takes', t.id, t.text, COALESCE(t.voice_id, ''), t.speed, '', t.quota_day, s.user_id, t.created_at AS at, t.rowid AS nomor
+		FROM ` + takes.from + ` WHERE t.status = 'antre'
+		UNION ALL SELECT 'transcript_parts', t.id, '', '', 0, s.language, t.quota_day, s.user_id, t.queued_at, t.rowid
+		FROM ` + parts.from + ` WHERE t.status = 'antre'
+		ORDER BY at, nomor LIMIT 1`
+)
 
 // tx menjalankan f dalam satu transaksi tulis.
 func (s *Store) tx(f func(*sql.Tx) error) error {
@@ -95,19 +113,23 @@ func (s *Store) Enqueue(userID int64, scriptID string, segmentIDs []string) erro
 // Recover menandai gagal pekerjaan yang terputus saat server mati. Request-nya mungkin sudah
 // terpakai, jadi tidak diulang dan jatahnya tetap terhitung.
 func (s *Store) Recover() error {
-	_, err := s.db.Exec("UPDATE takes SET status = 'gagal', error = ? WHERE status = 'dibuat'", FailedStopped)
-	return err
+	return s.tx(func(tx *sql.Tx) error {
+		for _, t := range allJobs {
+			if _, err := tx.Exec("UPDATE "+t.name+" SET status = 'gagal', error = ? WHERE status = 'dibuat'", FailedStopped); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // Claim mengambil pekerjaan antre paling lama, atau ErrNotFound bila antrean kosong.
 func (s *Store) Claim() (j Job, err error) {
 	err = s.tx(func(tx *sql.Tx) error {
 		for {
-			var user int64
-			var day string
-			err := tx.QueryRow(`SELECT t.id, t.text, COALESCE(t.voice_id, ''), t.speed, t.quota_day, s.user_id
-				FROM takes t JOIN segments g ON g.id = t.segment_id JOIN scripts s ON s.id = g.script_id
-				WHERE t.status = 'antre' ORDER BY t.rowid LIMIT 1`).Scan(&j.ID, &j.Text, &j.Voice, &j.Speed, &day, &user)
+			var user, row int64
+			var table, day, at string
+			err := tx.QueryRow(jobQuery).Scan(&table, &j.ID, &j.Text, &j.Voice, &j.Speed, &j.Language, &day, &user, &at, &row)
 			if errors.Is(err, sql.ErrNoRows) {
 				j = Job{}
 				return nil
@@ -128,10 +150,13 @@ func (s *Store) Claim() (j Job, err error) {
 					return err
 				}
 			}
-			if _, err := tx.Exec("UPDATE takes SET status = ?, error = ?, quota_day = ? WHERE id = ?", status, code, day, j.ID); err != nil {
+			if _, err := tx.Exec("UPDATE "+table+" SET status = ?, error = ?, quota_day = ? WHERE id = ?", status, code, day, j.ID); err != nil {
 				return err
 			}
 			if status == "dibuat" {
+				if table == parts.name {
+					j.Upload = s.uploadPath(j.ID)
+				}
 				return nil
 			}
 		}
@@ -168,51 +193,71 @@ func (s *Store) Finish(id string, wav []byte, rate int, length time.Duration, wo
 }
 
 // Requeue mengembalikan pekerjaan ke antrean dengan jatah yang sama.
-func (s *Store) Requeue(id string) error {
-	_, err := s.db.Exec("UPDATE takes SET status = 'antre' WHERE id = ?", id)
+func (s *Store) Requeue(j Job) error {
+	_, err := s.db.Exec("UPDATE "+j.table().name+" SET status = 'antre' WHERE id = ?", j.ID)
 	return err
 }
 
+func (j Job) table() jobTable {
+	if j.Upload != "" {
+		return parts
+	}
+	return takes
+}
+
 // Fail menandai pekerjaan gagal. counted berarti OpenRouter mungkin sudah menghitung request-nya.
-func (s *Store) Fail(id, code string, counted bool) error {
+func (s *Store) Fail(j Job, code string, counted bool) error {
+	t := j.table()
 	return s.tx(func(tx *sql.Tx) error {
 		if !counted {
-			if err := release(tx, "t.id = ?", id); err != nil {
+			if err := t.release(tx, "t.id = ?", j.ID); err != nil {
 				return err
 			}
 		}
-		_, err := tx.Exec("UPDATE takes SET status = 'gagal', error = ? WHERE id = ?", code, id)
+		_, err := tx.Exec("UPDATE "+t.name+" SET status = 'gagal', error = ? WHERE id = ?", code, j.ID)
 		return err
 	})
 }
 
-// Hold menahan pekerjaan ini dan semua yang antre, lalu mengembalikan jatahnya.
-func (s *Store) Hold(id, code string) error {
+// Hold menahan pekerjaan ini dan semua yang antre, lalu mengembalikan jatahnya. Syarat batas
+// belanja dan ketersediaan model berbeda untuk audio dan transkripsi, jadi keduanya hanya menahan
+// pekerjaan sejenis.
+func (s *Store) Hold(j Job, code string) error {
+	tables := allJobs
+	if code == HeldBudget || code == HeldModel {
+		tables = []jobTable{j.table()}
+	}
 	return s.tx(func(tx *sql.Tx) error {
-		if err := release(tx, "t.id = ? OR t.status = 'antre'", id); err != nil {
-			return err
+		for _, t := range tables {
+			if err := t.release(tx, "t.id = ? OR t.status = 'antre'", j.ID); err != nil {
+				return err
+			}
+			if _, err := tx.Exec("UPDATE "+t.name+" SET status = 'tertahan', error = ? WHERE id = ? OR status = 'antre'", code, j.ID); err != nil {
+				return err
+			}
 		}
-		_, err := tx.Exec("UPDATE takes SET status = 'tertahan', error = ? WHERE id = ? OR status = 'antre'", code, id)
-		return err
+		return nil
 	})
 }
 
-// release mengembalikan jatah versi yang cocok dengan where, paling banyak sekali per pesanan.
-func release(tx *sql.Tx, where string, id string) error {
+// release mengembalikan jatah pekerjaan yang cocok dengan where, paling banyak sekali per pesanan.
+func (t jobTable) release(tx *sql.Tx, where string, id string) error {
 	if _, err := tx.Exec(`UPDATE quota_usage SET used = used - n FROM (
 			SELECT s.user_id AS u, t.quota_day AS d, count(*) AS n
-			FROM takes t JOIN segments g ON g.id = t.segment_id JOIN scripts s ON s.id = g.script_id
-			WHERE `+where+` GROUP BY s.user_id, t.quota_day)
+			FROM `+t.from+` WHERE `+where+` GROUP BY s.user_id, t.quota_day)
 		WHERE user_id = u AND day = d`, id); err != nil {
 		return err
 	}
-	_, err := tx.Exec("UPDATE takes AS t SET quota_day = '' WHERE "+where, id)
+	_, err := tx.Exec("UPDATE "+t.name+" AS t SET quota_day = '' WHERE "+where, id)
 	return err
 }
 
 // AdminHold mengembalikan alasan penahanan terakhir yang hanya bisa diselesaikan admin, atau "".
 func (s *Store) AdminHold() (code string, err error) {
-	err = s.db.QueryRow("SELECT error FROM takes WHERE status = 'tertahan' AND error IN (?, ?, ?) ORDER BY rowid DESC LIMIT 1",
+	err = s.db.QueryRow(`SELECT error FROM (
+			SELECT error, status, created_at AS at, rowid AS nomor FROM takes
+			UNION ALL SELECT error, status, queued_at, rowid FROM transcript_parts)
+		WHERE status = 'tertahan' AND error IN (?, ?, ?) ORDER BY at DESC, nomor DESC LIMIT 1`,
 		HeldBudget, HeldKey, HeldModel).Scan(&code)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = nil

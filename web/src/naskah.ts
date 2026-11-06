@@ -117,8 +117,8 @@ export const teksGagal: Record<string, string> = {
   aplikasi_berhenti: 'Aplikasi berhenti saat bagian ini dibuat.',
 }
 
-const tersimpan = 'Bagian yang sudah jadi tetap tersimpan.'
-export function teksTahan(kode: string, sisa: number) {
+export function teksTahan(kode: string, sisa: number, benda = 'Bagian', model = 'suara') {
+  const tersimpan = `${benda} yang sudah jadi tetap tersimpan.`
   if (sisa === 0) return `Jatahmu hari ini habis. Kamu bisa lanjut pukul ${jamReset()}. ${tersimpan}`
   switch (kode) {
     case 'kuota_akun':
@@ -128,7 +128,7 @@ export function teksTahan(kode: string, sisa: number) {
     case 'key_ditolak':
       return 'OpenRouter menolak API key. Hubungi admin.'
     case 'model_hilang':
-      return 'Model suara sedang tidak tersedia di OpenRouter. Hubungi admin.'
+      return `Model ${model} sedang tidak tersedia di OpenRouter. Hubungi admin.`
     default:
       return 'Jatah sudah tersedia lagi. Tekan Lanjutkan untuk menyelesaikan sisanya.'
   }

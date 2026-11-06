@@ -93,7 +93,7 @@ func TestSuntingNaskah(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("sedang dibuat", save(t, s, user, x.ID, body(ps[4]+" Ubah.", ps[0])), "antre", ok)
-	if err := s.Fail(claim(t, s).ID, FailedService, false); err != nil {
+	if err := s.Fail(claim(t, s), FailedService, false); err != nil {
 		t.Fatal(err)
 	}
 	x = save(t, s, user, x.ID, body(ps[4]+" Ubah.", ps[0]))

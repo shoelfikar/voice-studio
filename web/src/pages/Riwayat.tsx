@@ -1,10 +1,11 @@
-import { AudioLines, History, MessagesSquare } from 'lucide-react'
+import { AudioLines, History, MessagesSquare, Mic } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { api, pesan } from '../api'
 import { Konfirmasi } from '../components/dasar/Konfirmasi'
 import { GagalMuat, Kosong, Memuat } from '../components/dasar/Keadaan'
 import { Tombol, TombolHapus } from '../components/dasar/Tombol'
-import { pustaka, usePustaka, type Info } from '../pustaka'
+import { pustaka, useDaftar } from '../pustaka'
+import { daftarTranskrip, suntingan, teksHapus } from '../transkrip'
 import { pergi } from '../useAlamat'
 
 const tanggal = (iso: string) => {
@@ -12,17 +13,28 @@ const tanggal = (iso: string) => {
   return t.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: t.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' })
 }
 
+type Baris = { id: string; judul: string; jenis: 'Narasi' | 'Dialog' | 'Transkrip'; waktu: string }
+const gambar = { Narasi: AudioLines, Dialog: MessagesSquare, Transkrip: Mic }
+const alamat = (b: Baris) => `/${b.jenis === 'Transkrip' ? 'transkripsi' : 'naskah'}/${b.id}`
+
 export function Riwayat({ berubah }: { berubah: () => Promise<void> }) {
-  const isi = usePustaka()
+  const naskah = useDaftar(pustaka)
+  const transkrip = useDaftar(daftarTranskrip)
   const [siap, setSiap] = useState(false)
-  const daftar = siap ? isi : undefined
+  const daftar =
+    siap && naskah && transkrip
+      ? [
+          ...naskah.map((n): Baris => ({ id: n.id, judul: n.title, jenis: n.mode === 'dialog' ? 'Dialog' : 'Narasi', waktu: n.updated_at })),
+          ...transkrip.map((t): Baris => ({ id: t.id, judul: t.title, jenis: 'Transkrip', waktu: t.created_at })),
+        ].sort((a, b) => b.waktu.localeCompare(a.waktu))
+      : undefined
   const [galat, setGalat] = useState('')
-  const [hapus, setHapus] = useState<Info>()
+  const [hapus, setHapus] = useState<Baris>()
 
   const muat = useCallback(async () => {
     setGalat('')
     try {
-      await pustaka.muat()
+      await Promise.all([pustaka.muat(), daftarTranskrip.muat()])
       setSiap(true)
     } catch (e) {
       setGalat(pesan(e))
@@ -46,20 +58,20 @@ export function Riwayat({ berubah }: { berubah: () => Promise<void> }) {
             </Tombol>
           }
         >
-          Belum ada apa-apa di sini. Naskah yang kamu tulis di Studio muncul di halaman ini.
+          Belum ada apa-apa di sini. Naskah dari Studio dan hasil transkripsi muncul di halaman ini.
         </Kosong>
       ) : (
-        <ul aria-label="Naskah" className="-mx-2">
+        <ul aria-label="Riwayat" className="-mx-2">
           {daftar.map((n) => {
-            const Gambar = n.mode === 'dialog' ? MessagesSquare : AudioLines
+            const Gambar = gambar[n.jenis]
             return (
               <li key={n.id} className="flex items-center gap-1 rounded-kontrol pr-1 hover:bg-angkat">
                 <a
-                  href={`/naskah/${n.id}`}
+                  href={alamat(n)}
                   onClick={(e) => {
                     if (e.metaKey || e.ctrlKey || e.shiftKey) return
                     e.preventDefault()
-                    pergi(`/naskah/${n.id}`)
+                    pergi(alamat(n))
                   }}
                   className="flex min-h-15 min-w-0 flex-1 items-center gap-3 rounded-kontrol px-2 py-2"
                 >
@@ -67,13 +79,13 @@ export function Riwayat({ berubah }: { berubah: () => Promise<void> }) {
                     <Gambar className="size-4.5" aria-hidden />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium">{n.title || 'Tanpa judul'}</span>
+                    <span className="block truncate font-medium">{n.judul || 'Tanpa judul'}</span>
                     <span className="block text-kecil text-teks-2">
-                      {n.mode === 'dialog' ? 'Dialog' : 'Narasi'}, {tanggal(n.updated_at)}
+                      {n.jenis}, {tanggal(n.waktu)}
                     </span>
                   </span>
                 </a>
-                <TombolHapus label={`Hapus ${n.title || 'naskah tanpa judul'}`} onClick={() => setHapus(n)} />
+                <TombolHapus label={`Hapus ${n.judul || 'naskah tanpa judul'}`} onClick={() => setHapus(n)} />
               </li>
             )
           })}
@@ -82,14 +94,20 @@ export function Riwayat({ berubah }: { berubah: () => Promise<void> }) {
       {hapus && (
         <Konfirmasi
           bahaya
-          judul="Hapus naskah"
-          teks={`Hapus naskah "${hapus.title}"? Audionya ikut terhapus dan tidak bisa dikembalikan.`}
+          judul={hapus.jenis === 'Transkrip' ? 'Hapus transkrip' : 'Hapus naskah'}
+          teks={hapus.jenis === 'Transkrip' ? teksHapus(hapus.judul) : `Hapus naskah "${hapus.judul}"? Audionya ikut terhapus dan tidak bisa dikembalikan.`}
           aksi="Hapus"
           sibuk="Menghapus…"
           tutup={() => setHapus(undefined)}
           jalankan={async () => {
-            await api('DELETE', `/scripts/${hapus.id}`)
-            pustaka.buang(hapus.id)
+            if (hapus.jenis === 'Transkrip') {
+              await api('DELETE', `/transcripts/${hapus.id}`)
+              suntingan.buang(hapus.id)
+              daftarTranskrip.buang(hapus.id)
+            } else {
+              await api('DELETE', `/scripts/${hapus.id}`)
+              pustaka.buang(hapus.id)
+            }
             setHapus(undefined)
             await berubah() // bagian yang masih antre mengembalikan jatah
           }}

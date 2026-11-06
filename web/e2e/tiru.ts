@@ -3,6 +3,7 @@ import type { Akun } from '../src/api'
 import { teksBaca, type Bagian, type Dialog, type Naskah } from '../src/naskah'
 import type { Rincian } from '../src/pemutar'
 import type { Suara } from '../src/suara'
+import { ringkas, type Potongan, type Transkrip } from '../src/transkrip'
 
 export const akun = (id: number, username: string, isi: Partial<Akun> = {}): Akun => ({ id, username, is_admin: false, must_change_password: false, daily_limit: 20, disabled: false, used: 0, ...isi })
 export const saya = akun(1, 'raka', { is_admin: true, used: 11 })
@@ -10,16 +11,17 @@ export const saya = akun(1, 'raka', { is_admin: true, used: 11 })
 export type Jawab = { status?: number; isi?: unknown }
 export const galat = (status: number, code: string, message: string): Jawab => ({ status, isi: { error: { code, message } } })
 
-/** WAV hening. */
-function wav(detik: number) {
-  const n = Math.round(detik * 44100) * 2
+/** WAV 16-bit mono; hening bila `keras` 0. */
+export function wav(detik: number, laju = 44100, keras = 0) {
+  const n = Math.round(detik * laju) * 2
   const b = Buffer.alloc(44 + n)
   b.write('RIFF')
   b.writeUInt32LE(36 + n, 4)
   b.write('WAVEfmt ', 8)
-  ;[16, 1 | (1 << 16), 44100, 88200, 2 | (16 << 16)].forEach((v, i) => b.writeUInt32LE(v, 16 + i * 4))
+  ;[16, 1 | (1 << 16), laju, laju * 2, 2 | (16 << 16)].forEach((v, i) => b.writeUInt32LE(v, 16 + i * 4))
   b.write('data', 36)
   b.writeUInt32LE(n, 40)
+  if (keras) for (let i = 0; i < n / 2; i++) b.writeInt16LE(Math.round(Math.sin(i / 8) * keras * 32767), 44 + i * 2)
   return b
 }
 
@@ -50,7 +52,7 @@ export const suaraTim: Suara[] = [
   { id: 'w1', name: 'Wanita Indonesia', gender: 'female' },
   { id: 'p1', name: 'Pria dengan nama suara yang panjang sekali', gender: 'male' },
 ]
-export const masuk = { 'GET /me': { isi: saya }, 'GET /voices': { isi: suaraTim } }
+export const masuk = { 'GET /me': { isi: saya }, 'GET /voices': { isi: suaraTim }, 'GET /transcripts': { isi: [] } }
 
 let nomor = 0
 const alasan: Partial<Record<Bagian['status'], string>> = { gagal: 'layanan', tertahan: 'jatah_pribadi' }
@@ -82,3 +84,22 @@ export const dialog = (status: Bagian['status'][] = [], isi: Partial<Naskah> = {
     isiDialog.turns.map((g, i) => ({ ...bagian(status[i] ?? 'belum', g.text), speaker: isiDialog.speakers[g.speaker].name })),
     { mode: 'dialog', body: '', dialog: isiDialog, ...isi },
   )
+
+/** Transkrip dengan potongan lima menit; teksnya ada di potongan yang selesai. */
+export const transkrip = (status: Potongan['status'][], isi: Partial<Transkrip> = {}): Transkrip => {
+  const parts = status.map((s, i): Potongan => ({
+    id: `p${i}`,
+    status: s,
+    error: s === 'gagal' ? 'layanan' : s === 'tertahan' ? 'jatah_pribadi' : '',
+    text: s === 'selesai' ? `Selamat pagi, kita mulai dari laporan minggu lalu. Ini potongan ke-${i + 1}, dan penjualannya naik dibanding bulan sebelumnya.` : '',
+    start_ms: i * 300_000,
+    duration_ms: 300_000,
+  }))
+  return { id: 'r', title: 'Rapat Senin', language: 'id', created_at: '2026-12-24T03:00:00Z', text: parts.map((p) => p.text).filter(Boolean).join(' '), parts, ...isi }
+}
+export const layarTranskrip = (t: Transkrip): Record<string, Jawab> => ({
+  ...masuk,
+  'GET /scripts': { isi: [] },
+  'GET /transcripts': { isi: [ringkas(t), { id: 'x', title: 'Wawancara dengan judul yang sangat panjang sampai tidak muat', created_at: '2026-11-02T03:00:00Z', part_count: 3, done_count: 3, active: 0 }] },
+  [`GET /transcripts/${t.id}`]: { isi: t },
+})

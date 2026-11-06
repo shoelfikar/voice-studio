@@ -1,5 +1,5 @@
 // Command probe menjalankan eksperimen Fase 0 terhadap OpenRouter.
-// Pemakaian: go run ./cmd/probe kunci|e4|e5|e6|e7|e10|e10b|e10c|e8|e12 ...
+// Pemakaian: go run ./cmd/probe kunci|e4|e5|e6|e7|e9s|e10|e10b|e10c|e8|e12 ...
 // Bahan uji dibuat dengan say dan ffmpeg, jadi alat ini hanya untuk komputer pengembang.
 package main
 
@@ -63,7 +63,7 @@ func main() {
 	if err = os.MkdirAll(filepath.Join(dir, "bahan"), 0o755); err != nil {
 		mati(err)
 	}
-	uji := map[string]func(){"kunci": kunci, "e4": e4, "e5": e5, "e6": e6, "e7": e7, "e10": e10, "e10b": e10b, "e10c": e10c, "e8": e8, "e12": e12}
+	uji := map[string]func(){"kunci": kunci, "e4": e4, "e5": e5, "e6": e6, "e7": e7, "e9s": e9s, "e10": e10, "e10b": e10b, "e10c": e10c, "e8": e8, "e12": e12}
 	for _, a := range os.Args[1:] {
 		f, ok := uji[a]
 		if !ok {
@@ -240,6 +240,17 @@ func e5() {
 	jalan("ffmpeg", "-y", "-loglevel", "error", "-i", ucapkan("panjang", naskah(5200)), "-t", "300", panjang)
 	atur()
 	teks("e5-lima-menit", panjang, map[string][]string{"language": {"id"}})
+}
+
+// e9s hanya mengirim suara sintetis; rekaman orang di folder yang sama tidak disentuh.
+func e9s() {
+	for i := 1; i <= 5; i++ {
+		nama := fmt.Sprintf("e9-sintetis-%d", i)
+		wav := filepath.Join(dir, "bahan", nama+".wav")
+		jalan("ffmpeg", "-y", "-loglevel", "error", "-i", filepath.Join(dir, "e9", fmt.Sprintf("sintetis-%d.wav", i)), "-ac", "1", "-ar", "16000", wav)
+		atur()
+		teks(nama, wav, map[string][]string{"language": {"id"}})
+	}
 }
 
 const bertag = "[ceria] Selamat pagi. <whisper>Ini rahasia.</whisper> [sedih] Aku harus pergi besok."

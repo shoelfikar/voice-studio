@@ -29,8 +29,8 @@ type Store struct {
 	dir string
 }
 
-// folder memetakan folder berkas ke tabel pemilik ID-nya. Nama berkas selalu <id>.wav.
-var folder = map[string]string{"voices": "voices", "takes": "takes", "uploads": "transcript_parts"}
+// folder memetakan folder berkas ke baris yang masih membutuhkannya. Nama berkas selalu <id>.wav.
+var folder = map[string]string{"voices": "voices WHERE", "takes": "takes WHERE", "uploads": "transcript_parts WHERE status <> 'selesai' AND"}
 
 func Open(dir string) (*Store, error) {
 	for _, d := range []string{"", "voices", "takes", "uploads"} {
@@ -84,6 +84,21 @@ func (s *Store) migrate() error {
 		 ALTER TABLE scripts ADD COLUMN voice TEXT NOT NULL DEFAULT '';
 		 ALTER TABLE segments ADD COLUMN voice TEXT NOT NULL DEFAULT '';
 		 ALTER TABLE segments DROP COLUMN voice_id;`, // belum pernah diisi
+		// transcript_parts belum pernah diisi sebelum versi ini
+		`DROP TABLE transcript_parts;
+		 CREATE TABLE transcript_parts (
+		   id TEXT PRIMARY KEY,
+		   transcript_id TEXT NOT NULL REFERENCES transcripts(id) ON DELETE CASCADE,
+		   position INTEGER NOT NULL,
+		   status TEXT NOT NULL CHECK (status IN ('antre','dibuat','selesai','gagal','tertahan')),
+		   error TEXT NOT NULL DEFAULT '',
+		   quota_day TEXT NOT NULL DEFAULT '',
+		   queued_at TEXT NOT NULL DEFAULT '',
+		   start_ms INTEGER NOT NULL DEFAULT 0, duration_ms INTEGER NOT NULL DEFAULT 0,
+		   text TEXT NOT NULL DEFAULT ''
+		 );
+		 CREATE INDEX transcript_parts_status ON transcript_parts(status);
+		 CREATE INDEX transcript_parts_transcript ON transcript_parts(transcript_id);`,
 	}
 	latest := len(steps) + 1
 	if v > latest {
@@ -106,15 +121,21 @@ func (s *Store) migrate() error {
 // cleanFiles menghapus berkas tanpa baris database, misalnya bila server mati
 // di antara penghapusan akun dan penghapusan berkasnya.
 func (s *Store) cleanFiles() error {
-	for dir, table := range folder {
+	for dir, rows := range folder {
 		entries, err := os.ReadDir(filepath.Join(s.dir, dir))
 		if err != nil {
 			return err
 		}
 		for _, e := range entries {
+			if strings.HasSuffix(e.Name(), uploading) {
+				// `admin create` boleh berjalan selagi server menerima unggahan.
+				if fi, err := e.Info(); err == nil && time.Since(fi.ModTime()) < time.Hour {
+					continue
+				}
+			}
 			var ok bool
 			id := strings.TrimSuffix(e.Name(), ".wav")
-			if err := s.db.QueryRow("SELECT EXISTS (SELECT 1 FROM "+table+" WHERE id = ?)", id).Scan(&ok); err != nil {
+			if err := s.db.QueryRow("SELECT EXISTS (SELECT 1 FROM "+rows+" id = ?)", id).Scan(&ok); err != nil {
 				return err
 			}
 			if !ok {

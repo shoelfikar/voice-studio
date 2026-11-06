@@ -4,28 +4,35 @@ import type { Naskah } from './naskah'
 
 export type Info = Pick<Naskah, 'id' | 'title' | 'mode' | 'updated_at'>
 
-let daftar: Info[] | undefined
-const pendengar = new Set<() => void>()
-const pasang = (d: Info[] | undefined) => {
-  daftar = d
-  pendengar.forEach((f) => f())
+/** Daftar milik akun ini yang dipakai bersama oleh beberapa komponen. */
+export function buatDaftar<T extends { id: string }>(jalur: string) {
+  let daftar: T[] | undefined
+  const pendengar = new Set<() => void>()
+  const pasang = (d: T[] | undefined) => {
+    daftar = d
+    pendengar.forEach((f) => f())
+  }
+  return {
+    isi: () => daftar,
+    muat: async () => {
+      const d = await api<T[]>('GET', jalur)
+      pasang(d)
+      return d
+    },
+    /** Menaruh di urutan pertama. */
+    taruh: (x: T) => pasang([x, ...(daftar ?? []).filter((y) => y.id !== x.id)]),
+    /** Memperbarui tanpa mengubah urutannya. */
+    ganti: (x: T) => pasang(daftar?.map((y) => (y.id === x.id ? x : y))),
+    buang: (id: string) => pasang(daftar?.filter((y) => y.id !== id)),
+    kosongkan: () => pasang(undefined),
+    dengar: (f: () => void) => {
+      pendengar.add(f)
+      return () => pendengar.delete(f)
+    },
+  }
 }
 
-/** Daftar naskah milik akun ini, dari yang terbaru. Dipakai bersama oleh sidebar, Studio, dan Riwayat. */
-export const pustaka = {
-  isi: () => daftar,
-  muat: async () => {
-    const d = await api<Info[]>('GET', '/scripts')
-    pasang(d)
-    return d
-  },
-  taruh: ({ id, title, mode, updated_at }: Info) => pasang([{ id, title, mode, updated_at }, ...(daftar ?? []).filter((x) => x.id !== id)]),
-  buang: (id: string) => pasang(daftar?.filter((x) => x.id !== id)),
-  kosongkan: () => pasang(undefined),
-}
+export const useDaftar = <T extends { id: string }>(d: ReturnType<typeof buatDaftar<T>>) => useSyncExternalStore(d.dengar, d.isi)
 
-export const usePustaka = () =>
-  useSyncExternalStore((f) => {
-    pendengar.add(f)
-    return () => pendengar.delete(f)
-  }, pustaka.isi)
+/** Naskah dari yang terbaru. Dipakai bersama oleh sidebar, Studio, dan Riwayat. */
+export const pustaka = buatDaftar<Info>('/scripts')

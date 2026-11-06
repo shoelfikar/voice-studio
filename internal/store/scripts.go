@@ -126,7 +126,7 @@ func (s *Store) DeleteScript(userID int64, id string) error {
 		if err := rows.Err(); err != nil {
 			return err
 		}
-		if err := release(tx, "t.status = 'antre' AND t.segment_id IN (SELECT id FROM segments WHERE script_id = ?)", id); err != nil {
+		if err := takes.release(tx, "t.status = 'antre' AND t.segment_id IN (SELECT id FROM segments WHERE script_id = ?)", id); err != nil {
 			return err
 		}
 		return oneRow(tx.Exec("DELETE FROM scripts WHERE id = ? AND user_id = ?", id, userID))

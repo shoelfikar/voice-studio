@@ -78,8 +78,12 @@ CREATE TABLE transcript_parts (         -- satu potongan, sekaligus satu pekerja
   status TEXT NOT NULL CHECK (status IN ('antre','dibuat','selesai','gagal','tertahan')),
   error TEXT NOT NULL DEFAULT '',
   quota_day TEXT NOT NULL DEFAULT '',
+  queued_at TEXT NOT NULL DEFAULT '',   -- terakhir kali diantrekan
+  start_ms INTEGER NOT NULL DEFAULT 0, duration_ms INTEGER NOT NULL DEFAULT 0,
   text TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX takes_status ON takes(status);
 CREATE INDEX takes_segment ON takes(segment_id);
 CREATE INDEX segments_script ON segments(script_id);
+CREATE INDEX transcript_parts_status ON transcript_parts(status);
+CREATE INDEX transcript_parts_transcript ON transcript_parts(transcript_id);

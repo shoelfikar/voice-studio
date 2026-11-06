@@ -1,6 +1,6 @@
 # Voice Studio
 
-A self-hosted text-to-speech studio for small teams. Write a script, add expression tags, give each speaker a voice, and listen back with every word highlighted as it is spoken. The Go backend and React frontend ship as one binary.
+A self-hosted text-to-speech and transcription studio for small teams. Write a script, add expression tags, give each speaker a voice, and listen back with every word highlighted as it is spoken. The Go backend and React frontend ship as one binary.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/images/dialogue-dark.png">
@@ -17,6 +17,7 @@ The interface is in Indonesian, where the app is called Studio Suara. Screenshot
 - **Compare versions.** Every generated version of a part is kept, so you can listen to them and pick one.
 - **Word highlighting.** The script follows the audio, and the waveform is colored by voice.
 - **WAV download.** Parts are joined into one file once they all match the current script.
+- **Transcription.** Record or upload up to 30 minutes. The browser splits it at quiet moments, a failed part can be retried on its own, and the text can be edited, copied, or downloaded.
 - **Quota you can see.** Each action shows how many requests it costs. Admins set a daily limit per person, and work that runs out of quota waits instead of failing.
 - **Private by default.** Admins create the accounts. Scripts and audio are visible only to their owner, not to admins.
 
@@ -81,16 +82,16 @@ Browser tests cover phone and laptop sizes in light and dark themes, including a
 | `internal/web` | HTTP routes, sessions, and error messages |
 | `internal/store` | SQLite and audio files |
 | `internal/script` | Splitting scripts and checking tags |
-| `internal/queue` | Rate-limited generation queue |
+| `internal/queue` | Rate-limited queue for speech and transcription |
 | `internal/openrouter`, `internal/fish` | API clients |
-| `internal/audio` | WAV joining and waveform peaks |
+| `internal/audio` | WAV joining, upload checks, and waveform peaks |
 | `web` | React, Vite, and Tailwind CSS frontend |
 
 SQLite runs through a pure Go driver, so the binary builds without cgo.
 
 ## Status
 
-Narration, dialogue, playback, history, team voices, and account management work today. Voice cloning and speech-to-text are planned and not built yet. The app has been tested in Chromium on macOS only.
+Narration, dialogue, playback, history, team voices, and account management work today. Transcription is built, but its accuracy has only been checked with synthetic Indonesian speech. Voice cloning is planned and not built yet. The app has been tested in Chromium on macOS only.
 
 ## License
 

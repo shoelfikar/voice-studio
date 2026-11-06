@@ -124,7 +124,7 @@ func (s *server) generate(w http.ResponseWriter, r *http.Request, u store.User) 
 		fail(w, 409, "suara_dicabut", "Suara yang dipakai naskah ini sudah tidak tersedia. Pilih suara lain, lalu buat lagi.")
 		return
 	case errors.Is(err, store.ErrQuota):
-		fail(w, 409, "jatah_kurang", fmt.Sprintf("Butuh %d request, sisa jatahmu %d.", len(in.SegmentIDs), max(0, u.DailyLimit-u.Used)))
+		failQuota(w, u, len(in.SegmentIDs))
 		return
 	case err != nil:
 		failErr(w, r, err)

@@ -5,7 +5,7 @@ import { useRekaman } from '../audio/rekaman'
 import { pustaka, useDaftar } from '../pustaka'
 import { gantiAlamat, useAlamat } from '../useAlamat'
 import { Inisial } from './dasar/Inisial'
-import { kelasIsiMenu, Menu } from './dasar/Menu'
+import { kelasIsiMenu, Menu, tutupSaatDitinggal } from './dasar/Menu'
 
 export const NamaAplikasi = () => (
   <span className="flex items-center gap-2 text-naskah font-semibold tracking-nama">
@@ -70,7 +70,7 @@ export function Kerangka({ akun, penuh, keluar, children }: { akun: Akun; penuh?
 
   return (
     <div className="fixed inset-x-0 top-(--atas) flex h-(--tinggi)">
-      <nav ref={laci} id="laci" popover="auto" aria-label="Halaman" data-ciut={ciut || undefined} className="sidebar">
+      <nav ref={laci} id="laci" popover="auto" onBlur={(e) => tutupSaatDitinggal(laci.current!, e)} aria-label="Halaman" data-ciut={ciut || undefined} className="sidebar">
         <div className={`mb-3 flex min-h-9 items-center pl-1 ${ciut ? 'lebar:pl-0' : ''}`}>
           <span className={ciut ? 'lebar:hidden' : ''}>
             <NamaAplikasi />

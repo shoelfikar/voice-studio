@@ -25,6 +25,37 @@ async function periksa(page: Page) {
   }
 }
 
+/** Menekan Tab sampai kembali ke awal. Setiap kontrol harus tercapai, terlihat, dan punya penanda fokus (di kotak teks: kursornya). */
+async function telusuri(page: Page) {
+  const nama = await page.evaluate(() => {
+    const wadah = document.querySelector('dialog:modal') ?? document
+    const semua = [...wadah.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, [tabindex="0"]')].filter(
+      (e) => e.checkVisibility({ visibilityProperty: true }) && e.tabIndex >= 0 && !e.matches(':disabled') && !e.closest('[inert]') && !(e.matches('[type=radio]:not(:checked)') && wadah.querySelector(`[name="${(e as HTMLInputElement).name}"]:checked`)),
+    )
+    Object.assign(window, { kontrol: semua })
+    return semua.map((e) => e.getAttribute('aria-label') ?? (e.textContent || e.id || e.tagName))
+  })
+  const tercapai = new Set<number>()
+  const masalah: string[] = []
+  for (let n = 0; n < 2 * nama.length + 10 && tercapai.size < nama.length; n++) {
+    await page.keyboard.press('Tab')
+    const f = await page.evaluate(() => {
+      const e = document.activeElement as HTMLElement
+      const kotak = (e.closest('label') ?? e).getBoundingClientRect()
+      const titik = [0.1, 0.5, 0.9].flatMap((x) => [0.1, 0.5, 0.9].map((y) => document.elementFromPoint(kotak.x + kotak.width * x, kotak.y + kotak.height * y)))
+      const garis = e.matches('textarea') || [e, e.closest('label'), e.parentElement].some((x) => x && getComputedStyle(x).outlineStyle !== 'none' && parseFloat(getComputedStyle(x).outlineWidth) > 0)
+      return { i: (window as unknown as { kontrol: Element[] }).kontrol.indexOf(e), garis, terlihat: titik.some((x) => x && (e.contains(x) || e.closest('label')?.contains(x))) }
+    })
+    if (f.i < 0 || tercapai.has(f.i)) continue
+    tercapai.add(f.i)
+    if (!f.garis) masalah.push(`${nama[f.i]}: tanpa penanda fokus`)
+    if (!f.terlihat) masalah.push(`${nama[f.i]}: tertutup saat difokus`)
+  }
+  // Menu, laci, dan palet menutup saat ditinggal; isinya diuji di keyboard.spec.ts.
+  const masihTampak = await page.evaluate(() => (window as unknown as { kontrol: Element[] }).kontrol.map((e) => e.isConnected && e.checkVisibility({ visibilityProperty: true })))
+  expect([...masalah, ...nama.filter((_, i) => !tercapai.has(i) && masihTampak[i]).map((n) => `${n}: tidak tercapai dengan Tab`)]).toEqual([])
+}
+
 const kuota = (isi: Partial<KuotaAkun> = {}): Jawab => ({ isi: { account: { limit: 1000, used: 31 }, held: '', ...isi } })
 const admin = { ...masuk, 'GET /voices': { isi: [] }, 'GET /admin/users': { isi: tim }, 'GET /admin/quota': kuota() }
 
@@ -518,6 +549,7 @@ for (const [nama, { alamat = '/', api, lalu }] of Object.entries(layar))
     await page.goto(alamat)
     await lalu(page)
     await periksa(page)
+    await telusuri(page)
   })
 
 test('batas harian tersimpan dengan keyboard, dan nilai yang ditolak dikembalikan', async ({ page }) => {

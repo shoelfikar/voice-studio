@@ -11,6 +11,7 @@ import { Studio } from './pages/Studio'
 import { Transkripsi } from './pages/Transkripsi'
 import { kosongkanRekaman } from './audio/rekaman'
 import { pustaka } from './pustaka'
+import { useJagaFokus } from './fokus'
 import { daftarTranskrip, suntingan } from './transkrip'
 import { useAlamat } from './useAlamat'
 
@@ -19,6 +20,7 @@ type Sesi = { jenis: 'memuat' | 'keluar' | 'wajib-ganti' } | { jenis: 'gagal'; p
 export function App() {
   const [sesi, setSesi] = useState<Sesi>({ jenis: 'memuat' })
   const [alamat] = useAlamat()
+  useJagaFokus()
 
   const muat = useCallback(async () => {
     try {

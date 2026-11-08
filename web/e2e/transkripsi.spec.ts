@@ -54,6 +54,7 @@ test('rekaman mikrofon tetap berjalan saat berpindah halaman, dan tetap ada bila
   await tiru(page, { ...masuk, 'GET /scripts': { isi: [] }, 'POST /transcripts': galat(500, 'server', 'Server gagal memproses permintaan ini. Coba lagi.') })
   await page.goto('/transkripsi')
   await page.getByRole('button', { name: 'Rekam', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Selesai' })).toBeFocused()
   await expect(page.getByRole('timer')).toHaveText('0:01')
   const buka = async (nama: string) => {
     if (page.viewportSize()!.width === 360) await page.getByRole('button', { name: 'Menu', exact: true }).click()

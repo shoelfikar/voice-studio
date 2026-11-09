@@ -314,7 +314,7 @@ func TestUnduhDitahanTeksBerubah(t *testing.T) {
 	unduh(x, 200)
 	j, err := a.s.Claim()
 	if err == nil {
-		err = a.s.Fail(j.ID, store.FailedService, true)
+		err = a.s.Fail(j, store.FailedService, true)
 	}
 	if err != nil {
 		t.Fatal(err)

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import type { Dialog } from '../src/naskah'
+import { teksBaca, type Dialog } from '../src/naskah'
 import { akun, bagian, dialog, galat, isiDialog, kirimAudio, masuk, naskah, rincian, studio, tiru } from './tiru'
 
 /** Server tiruan yang menyimpan naskah: satu paragraf menjadi satu bagian. */
@@ -158,28 +158,63 @@ test('memutar bagian, berpindah, lalu menjeda', async ({ page }) => {
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
+type Bingkai = { jam: number; audio: string; detik: number; kata: string; pita: string }
+/** Mencatat posisi audio dan kata yang menyala di tiap bingkai layar, supaya hasilnya tidak bergantung pada kecepatan komputer. */
+async function catat(page: Page) {
+  await page.locator('audio').evaluate((a: HTMLAudioElement) => {
+    const isi: Bingkai[] = []
+    Object.assign(window, { bingkai: isi })
+    const ikuti = () => {
+      const pita = document.querySelector('[role=slider][aria-valuetext]')?.getAttribute('aria-valuetext') ?? ''
+      isi.push({ jam: performance.now() / 1000, audio: a.src.split('/').at(-2) ?? '', detik: a.currentTime, kata: document.querySelector('[data-aktif]')?.textContent ?? '', pita })
+      requestAnimationFrame(ikuti)
+    }
+    ikuti()
+  })
+  return () => page.evaluate(() => (window as unknown as { bingkai: Bingkai[] }).bingkai)
+}
+
 test('sorotan mengikuti audio, klik kata melompat, dan bagian yang belum jadi dilewati', async ({ page }) => {
+  test.setTimeout(60_000)
   const n = naskah([bagian('selesai'), bagian('gagal'), bagian('selesai', 'Satu dua tiga empat lima enam tujuh delapan sembilan sepuluh sebelas duabelas tigabelas empatbelas.')])
-  // "siapa" dan "yang" menyala sekitar 1,4 detik, cukup lama untuk teramati di komputer yang sibuk.
-  const kata = rincian(n.segments[0].text)
-  kata.words = kata.words!.map((w, i) => ({ ...w, start: w.start + (i > 7 ? 1.9 : i > 6 ? 1 : 0) }))
-  await tiru(page, { ...studio(n), [`GET /takes/${n.segments[0].audio}`]: { isi: kata } })
+  await tiru(page, studio(n))
   await page.goto('/')
+  const bingkai = await catat(page)
+  const [satu, , tiga] = n.segments
   await page.getByRole('button', { name: 'Putar', exact: true }).click()
   const aktif = page.locator('[data-aktif]')
   await expect(page.getByLabel('Isi naskah')).toBeHidden()
   await page.getByText('siapa', { exact: true }).first().click()
-  await expect(aktif).toHaveText('siapa', { timeout: 1400 })
-  await expect(aktif).toHaveText('yang')
+  let dari = 0
+  /** Menunggu bingkai yang cocok, sesudah bingkai yang ditemukan sebelumnya. */
+  const pernah = async (cocok: (b: Bingkai) => boolean) => {
+    const cari = async () => (await bingkai()).findIndex((b, i) => i >= dari && cocok(b))
+    await expect.poll(cari, { timeout: 20_000 }).toBeGreaterThanOrEqual(0)
+    dari = await cari()
+  }
+  await pernah((b) => b.kata === 'yang')
 
   // Dua detik sebelum akhir bagian 1, lalu dibiarkan berpindah sendiri ke bagian 3.
   await pita(page).focus()
   await page.keyboard.press('Home')
+  await pernah((b) => b.pita === '0:00, bagian 1')
   await page.keyboard.press('ArrowRight')
-  await expect(pita(page)).toHaveAttribute('aria-valuetext', /^0:0[56], bagian 1$/)
-  await expect(pita(page)).toHaveAttribute('aria-valuetext', /bagian 3$/, { timeout: 6000 })
-  await expect(aktif).toHaveText(/Satu|dua/)
+  await pernah((b) => /^0:0[56], bagian 1$/.test(b.pita))
+  await pernah((b) => /bagian 3$/.test(b.pita) && b.kata === 'dua')
   await page.getByRole('button', { name: 'Jeda', exact: true }).click()
+
+  const semua = await bingkai()
+  const lompat = semua.findIndex((b) => b.kata === 'siapa')
+  // Audio tidak bisa maju lebih cepat daripada jam, kecuali karena melompat.
+  expect(semua.slice(1, lompat + 1).some((b, i) => b.detik - semua[i].detik > b.jam - semua[i].jam + 0.3)).toBe(true)
+  expect(semua.filter((b) => /bagian 2/.test(b.pita))).toEqual([])
+  // Kata yang menyala harus kata di posisi audio itu; tampilannya boleh tertinggal paling banyak dua bingkai.
+  const kata = Object.fromEntries([satu, tiga].map((b) => [b.audio, { teks: teksBaca(b.text).split(/\s+/), words: rincian(b.text).words! }]))
+  const pada = ({ audio, detik }: Bingkai) => kata[audio]?.teks[kata[audio].words.findLastIndex((w) => w.start <= detik)]
+  const meleset = semua.slice(2).filter((b, i) => b.kata && ![semua[i], semua[i + 1], b].some((x) => pada(x) === b.kata))
+  expect(meleset).toEqual([])
+  expect(semua.filter((b) => b.kata).length).toBeGreaterThan(30)
+
   await page.keyboard.press('Tab')
   await page.keyboard.press('End')
   await expect(pita(page)).toHaveAttribute('aria-valuetext', '0:14, bagian 3')

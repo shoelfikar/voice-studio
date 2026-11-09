@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import type { KuotaAkun } from '../src/api'
 import { contoh } from '../src/naskah'
-import { akun, bagian, dialog, galat, isiDialog, masuk, naskah, rincian, saya, studio, suaraTim, tiru, type Jawab } from './tiru'
+import { akun, bagian, dialog, galat, isiDialog, layarTranskrip, masuk, naskah, rincian, saya, studio, suaraTim, tiru, transkrip, wav, type Jawab } from './tiru'
 
 // Setiap fase menambahkan layar dan state-nya ke daftar ini.
 
@@ -23,6 +23,37 @@ async function periksa(page: Page) {
     )
     expect(kecil).toEqual([])
   }
+}
+
+/** Menekan Tab sampai kembali ke awal. Setiap kontrol harus tercapai, terlihat, dan punya penanda fokus (di kotak teks: kursornya). */
+async function telusuri(page: Page) {
+  const nama = await page.evaluate(() => {
+    const wadah = document.querySelector('dialog:modal') ?? document
+    const semua = [...wadah.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, [tabindex="0"]')].filter(
+      (e) => e.checkVisibility({ visibilityProperty: true }) && e.tabIndex >= 0 && !e.matches(':disabled') && !e.closest('[inert]') && !(e.matches('[type=radio]:not(:checked)') && wadah.querySelector(`[name="${(e as HTMLInputElement).name}"]:checked`)),
+    )
+    Object.assign(window, { kontrol: semua })
+    return semua.map((e) => e.getAttribute('aria-label') ?? (e.textContent || e.id || e.tagName))
+  })
+  const tercapai = new Set<number>()
+  const masalah: string[] = []
+  for (let n = 0; n < 2 * nama.length + 10 && tercapai.size < nama.length; n++) {
+    await page.keyboard.press('Tab')
+    const f = await page.evaluate(() => {
+      const e = document.activeElement as HTMLElement
+      const kotak = (e.closest('label') ?? e).getBoundingClientRect()
+      const titik = [0.1, 0.5, 0.9].flatMap((x) => [0.1, 0.5, 0.9].map((y) => document.elementFromPoint(kotak.x + kotak.width * x, kotak.y + kotak.height * y)))
+      const garis = e.matches('textarea') || [e, e.closest('label'), e.parentElement].some((x) => x && getComputedStyle(x).outlineStyle !== 'none' && parseFloat(getComputedStyle(x).outlineWidth) > 0)
+      return { i: (window as unknown as { kontrol: Element[] }).kontrol.indexOf(e), garis, terlihat: titik.some((x) => x && (e.contains(x) || e.closest('label')?.contains(x))) }
+    })
+    if (f.i < 0 || tercapai.has(f.i)) continue
+    tercapai.add(f.i)
+    if (!f.garis) masalah.push(`${nama[f.i]}: tanpa penanda fokus`)
+    if (!f.terlihat) masalah.push(`${nama[f.i]}: tertutup saat difokus`)
+  }
+  // Menu, laci, dan palet menutup saat ditinggal; isinya diuji di keyboard.spec.ts.
+  const masihTampak = await page.evaluate(() => (window as unknown as { kontrol: Element[] }).kontrol.map((e) => e.isConnected && e.checkVisibility({ visibilityProperty: true })))
+  expect([...masalah, ...nama.filter((_, i) => !tercapai.has(i) && masihTampak[i]).map((n) => `${n}: tidak tercapai dengan Tab`)]).toEqual([])
 }
 
 const kuota = (isi: Partial<KuotaAkun> = {}): Jawab => ({ isi: { account: { limit: 1000, used: 31 }, held: '', ...isi } })
@@ -297,7 +328,108 @@ const layar: Record<string, { alamat?: string; api: Record<string, Jawab | 'gant
       await expect(p.getByText('Hapus giliran 2 beserta teksnya?')).toBeVisible()
     },
   },
-  riwayat: { alamat: '/riwayat', api: { ...masuk, 'GET /scripts': { isi: riwayat } }, lalu: (p) => expect(p.getByRole('link', { name: /Mercusuar.*Dialog.*24 Des$/ })).toBeVisible() },
+  transkripsi: {
+    alamat: '/transkripsi',
+    api: layarTranskrip(transkrip(['selesai', 'dibuat', 'antre'])),
+    lalu: async (p) => {
+      await expect(p.getByRole('link', { name: 'Rapat Senin 1 dari 3 potongan' })).toBeVisible()
+      await expect(p.getByText('Rekaman dikirim ke OpenRouter dan Fish Audio.')).toBeVisible()
+    },
+  },
+  'transkripsi, kosong': {
+    alamat: '/transkripsi',
+    api: { ...masuk, 'GET /scripts': { isi: [] } },
+    lalu: async (p) => {
+      await expect(p.getByText('Hingga 30 menit.')).toBeVisible()
+      await expect(p.getByRole('button', { name: 'Rekam', exact: true })).toBeEnabled()
+    },
+  },
+  'transkripsi, memuat': { alamat: '/transkripsi', api: { ...masuk, 'GET /scripts': { isi: [] }, 'GET /transcripts': 'gantung' }, lalu: (p) => expect(p.getByLabel('Memuat transkrip')).toBeVisible() },
+  'transkripsi, gagal dimuat': {
+    alamat: '/transkripsi',
+    api: { ...masuk, 'GET /scripts': { isi: [] }, 'GET /transcripts': galat(500, 'server', 'Server gagal memproses permintaan ini. Coba lagi.') },
+    lalu: (p) => expect(p.getByRole('alert')).toContainText('Server gagal'),
+  },
+  'transkripsi, siap dikirim': {
+    alamat: '/transkripsi',
+    api: layarTranskrip(transkrip(['selesai'])),
+    lalu: async (p) => {
+      await p.getByLabel('Berkas rekaman').setInputFiles({ name: 'Rapat tim.wav', mimeType: 'audio/wav', buffer: wav(311, 8000, 0.3) })
+      await expect(p.getByRole('button', { name: 'Transkripsikan (2 request)' })).toBeEnabled()
+    },
+  },
+  'transkripsi, jatah kurang': {
+    alamat: '/transkripsi',
+    api: { ...layarTranskrip(transkrip(['selesai'])), 'GET /me': { isi: { ...saya, used: 19 } } },
+    lalu: async (p) => {
+      await p.getByLabel('Berkas rekaman').setInputFiles({ name: 'Rapat tim.wav', mimeType: 'audio/wav', buffer: wav(311, 8000, 0.3) })
+      await expect(p.getByText(/^Butuh 2 request, sisa jatahmu 1\. Sisanya disimpan/)).toBeVisible()
+      await expect(p.getByRole('button', { name: 'Transkripsikan (1 request)' })).toBeEnabled()
+    },
+  },
+  'transkripsi, berkas rusak': {
+    alamat: '/transkripsi',
+    api: layarTranskrip(transkrip(['selesai'])),
+    lalu: async (p) => {
+      await p.getByLabel('Berkas rekaman').setInputFiles({ name: 'catatan.mp3', mimeType: 'audio/mpeg', buffer: Buffer.from('bukan audio') })
+      await expect(p.getByRole('alert')).toHaveText('Berkas ini tidak bisa dibaca. Coba MP3, WAV, atau M4A.')
+    },
+  },
+  'transkrip, berjalan': {
+    alamat: '/transkripsi/r',
+    api: layarTranskrip(transkrip(['selesai', 'dibuat', 'antre'])),
+    lalu: async (p) => {
+      await expect(p.getByText('Menit 5–10')).toBeVisible()
+      await expect(p.getByText('Ditranskripsi')).toBeVisible()
+      await expect(p.getByRole('button', { name: 'Salin' })).toHaveCount(0)
+    },
+  },
+  'transkrip, gagal sebagian': {
+    alamat: '/transkripsi/r',
+    api: layarTranskrip(transkrip(['selesai', 'gagal', 'selesai'])),
+    lalu: async (p) => {
+      await expect(p.getByText('Menit 5–10 gagal ditranskripsi. Fish Audio tidak bisa memprosesnya.')).toBeVisible()
+      await expect(p.getByRole('button', { name: 'Coba lagi (1 request)' })).toBeEnabled()
+    },
+  },
+  'transkrip, tertahan': {
+    alamat: '/transkripsi/r',
+    api: { ...layarTranskrip(transkrip(['selesai', 'gagal', 'tertahan'])), 'GET /me': { isi: { ...saya, used: 20 } } },
+    lalu: async (p) => {
+      await expect(p.getByText(/^Jatahmu hari ini habis\. .* Potongan yang sudah jadi tetap tersimpan\.$/)).toBeVisible()
+      await expect(p.getByRole('button', { name: 'Lanjutkan (2 request)' })).toBeDisabled()
+    },
+  },
+  'transkrip, selesai': {
+    alamat: '/transkripsi/r',
+    api: layarTranskrip(transkrip(['selesai', 'selesai', 'selesai'])),
+    lalu: async (p) => {
+      await expect(p.getByLabel('Teks transkrip')).toHaveValue(/potongan ke-3/)
+      await expect(p.getByRole('button', { name: 'Unduh' })).toBeVisible()
+    },
+  },
+  'transkrip, tanpa ucapan': { alamat: '/transkripsi/r', api: layarTranskrip(transkrip(['selesai'], { text: '' })), lalu: async (p) => {
+      await expect(p.getByPlaceholder('Tidak ada ucapan yang terdengar di rekaman ini.')).toBeVisible()
+      await expect(p.getByRole('button', { name: 'Salin' })).toHaveCount(0)
+    },
+  },
+  'transkrip, tidak ada': { alamat: '/transkripsi/hilang', api: { ...layarTranskrip(transkrip(['selesai'])), 'GET /transcripts/hilang': galat(404, 'tidak_ada', 'Data ini tidak ditemukan. Mungkin sudah dihapus.') }, lalu: (p) => expect(p.getByRole('alert')).toContainText('tidak ditemukan') },
+  'transkrip, hapus': {
+    alamat: '/transkripsi/r',
+    api: layarTranskrip(transkrip(['selesai'])),
+    lalu: async (p) => {
+      await p.getByRole('button', { name: 'Hapus transkrip ini' }).click()
+      await expect(p.getByText('Hapus transkrip "Rapat Senin"?')).toBeVisible()
+    },
+  },
+  riwayat: {
+    alamat: '/riwayat',
+    api: { ...layarTranskrip(transkrip(['selesai'], { created_at: '2026-12-24T04:00:00Z' })), 'GET /scripts': { isi: riwayat } },
+    lalu: async (p) => {
+      await expect(p.getByRole('link', { name: /Mercusuar.*Dialog.*24 Des$/ })).toBeVisible()
+      await expect(p.getByRole('list', { name: 'Riwayat' }).getByRole('link')).toHaveText([/Rapat Senin.*Transkrip/, /Mercusuar/, /Wawancara/, /Judul naskah/])
+    },
+  },
   'riwayat, kosong': { alamat: '/riwayat', api: { ...masuk, 'GET /scripts': { isi: [] } }, lalu: (p) => expect(p.getByRole('button', { name: 'Buka Studio' })).toBeVisible() },
   'riwayat, memuat': { alamat: '/riwayat', api: { ...masuk, 'GET /scripts': 'gantung' }, lalu: (p) => expect(p.getByLabel('Memuat riwayat')).toBeVisible() },
   'riwayat, gagal': { alamat: '/riwayat', api: { ...masuk, 'GET /scripts': galat(500, 'server', 'Server gagal memproses permintaan ini. Coba lagi.') }, lalu: (p) => expect(p.getByRole('button', { name: 'Coba lagi' })).toBeVisible() },
@@ -417,6 +549,7 @@ for (const [nama, { alamat = '/', api, lalu }] of Object.entries(layar))
     await page.goto(alamat)
     await lalu(page)
     await periksa(page)
+    await telusuri(page)
   })
 
 test('batas harian tersimpan dengan keyboard, dan nilai yang ditolak dikembalikan', async ({ page }) => {

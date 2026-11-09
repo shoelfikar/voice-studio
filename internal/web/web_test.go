@@ -34,11 +34,14 @@ type app struct {
 	t *testing.T
 	h http.Handler
 	s *store.Store
+
+	dir string // folder data
 }
 
 func newApp(t *testing.T, edit ...func(*Config)) *app {
 	t.Helper()
-	s, err := store.Open(t.TempDir())
+	dir := t.TempDir()
+	s, err := store.Open(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +54,7 @@ func newApp(t *testing.T, edit ...func(*Config)) *app {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &app{t, h, s}
+	return &app{t, h, s, dir}
 }
 
 // upstream adalah OpenRouter palsu tanpa jaringan.

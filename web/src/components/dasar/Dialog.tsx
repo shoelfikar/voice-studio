@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { ingatFokus } from '../../fokus'
 
 /** Dialog bawaan browser: fokus terkurung dan Esc menutup. Di ponsel menempel di bawah. */
 export function Dialog({ judul, tutup, className = '', children }: { judul: string; tutup: () => void; className?: string; children: ReactNode }) {
@@ -6,11 +7,11 @@ export function Dialog({ judul, tutup, className = '', children }: { judul: stri
   const id = useId()
   useEffect(() => {
     const d = ref.current!
-    const asal = document.activeElement
+    const kembali = ingatFokus(document.activeElement)
     d.showModal()
     return () => {
       d.close()
-      if (asal instanceof HTMLElement) asal.focus()
+      kembali()
     }
   }, [])
   return (

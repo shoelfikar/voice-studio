@@ -24,7 +24,7 @@ export class Galat extends Error {
 }
 
 /** Memanggil API. Semua kegagalan dilempar sebagai Galat dengan pesan yang siap ditampilkan. */
-export async function api<T = void>(metode: string, jalur: string, isi?: object): Promise<T> {
+export async function api<T = void>(metode: string, jalur: string, isi?: object | FormData): Promise<T> {
   const r = await minta(metode, jalur, isi)
   return r.status === 204 ? (undefined as T) : r.json()
 }
@@ -39,10 +39,10 @@ export async function unduh(jalur: string) {
   a.click()
 }
 
-async function minta(metode: string, jalur: string, isi?: object): Promise<Response> {
+async function minta(metode: string, jalur: string, isi?: object | FormData): Promise<Response> {
   let r: Response
   try {
-    r = await fetch('/api' + jalur, { method: metode, body: isi && JSON.stringify(isi) })
+    r = await fetch('/api' + jalur, { method: metode, body: isi instanceof FormData ? isi : isi && JSON.stringify(isi) })
   } catch {
     throw new Galat(0, 'jaringan', 'Tidak bisa terhubung ke server. Coba lagi.')
   }

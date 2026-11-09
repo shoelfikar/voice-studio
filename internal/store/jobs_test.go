@@ -116,12 +116,12 @@ func TestGagalMengembalikanJatah(t *testing.T) {
 		t.Errorf("urutan salah: %q, %q", a.Text, b.Text)
 	}
 	for range 2 { // yang kedua tidak mengembalikan apa-apa lagi
-		if err := s.Fail(a.ID, FailedService, false); err != nil {
+		if err := s.Fail(a, FailedService, false); err != nil {
 			t.Fatal(err)
 		}
 		used(t, s, user, 1)
 	}
-	if err := s.Fail(b.ID, FailedNoAnswer, true); err != nil {
+	if err := s.Fail(b, FailedNoAnswer, true); err != nil {
 		t.Fatal(err)
 	}
 	used(t, s, user, 1)
@@ -139,8 +139,8 @@ func TestLanjutkanHanyaSisa(t *testing.T) {
 	done, failed, held := claim(t, s), claim(t, s), claim(t, s)
 	if err := errors.Join(
 		s.Finish(done.ID, []byte("wav"), 44100, time.Second, []string{"a"}),
-		s.Fail(failed.ID, FailedService, false),
-		s.Hold(held.ID, HeldAccount), // juga menahan bagian ke-4 dan milik sinta
+		s.Fail(failed, FailedService, false),
+		s.Hold(held, HeldAccount), // juga menahan bagian ke-4 dan milik sinta
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -244,13 +244,13 @@ func TestJatahPindahHari(t *testing.T) {
 		}
 		count(t, s, "tertahan", 1)
 		used(t, s, user, 3)
-		if err := s.Fail(j.ID, FailedService, false); err != nil {
+		if err := s.Fail(j, FailedService, false); err != nil {
 			t.Fatal(err)
 		}
 		used(t, s, user, 2)
 
 		// Alasan "kuota habis" hanya berlaku sampai kuotanya direset.
-		if err := s.Hold(j.ID, HeldAccount); err != nil {
+		if err := s.Hold(j, HeldAccount); err != nil {
 			t.Fatal(err)
 		}
 		alasan := func() string {
@@ -263,7 +263,7 @@ func TestJatahPindahHari(t *testing.T) {
 		if err := s.Enqueue(user, "raka", ids[1:2]); err != nil {
 			t.Fatal(err)
 		}
-		if err := s.Hold(claim(t, s).ID, HeldAccount); err != nil {
+		if err := s.Hold(claim(t, s), HeldAccount); err != nil {
 			t.Fatal(err)
 		}
 		if a := alasan(); a != "tertahan/kuota_akun" {
@@ -310,4 +310,9 @@ func TestMigrasiVersi1(t *testing.T) {
 		t.Fatal(err)
 	}
 	used(t, s, user, 1)
+	var got, want string
+	const columns = "SELECT group_concat(name || type || \"notnull\" || COALESCE(dflt_value, '')) FROM pragma_table_info('transcript_parts')"
+	if err := errors.Join(s.db.QueryRow(columns).Scan(&got), open(t, t.TempDir()).db.QueryRow(columns).Scan(&want)); err != nil || got != want {
+		t.Errorf("kolom hasil migrasi:\n%s\ningin\n%s (%v)", got, want, err)
+	}
 }

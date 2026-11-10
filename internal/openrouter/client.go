@@ -65,12 +65,19 @@ type Speech struct {
 	Words []Word
 }
 
-// Speak membuat audio. voice adalah ID suara di pustaka Fish; kosong berarti suara bawaan.
-func (c *Client) Speak(ctx context.Context, text, voice string, speed float64) (Speech, error) {
+// Voice adalah suara pustaka Fish (ID), atau tiruan dari satu contoh WAV. Kosong berarti suara bawaan.
+type Voice struct {
+	ID         string
+	Sample     []byte
+	Transcript string // isi Sample, boleh kosong
+}
+
+// Speak membuat audio.
+func (c *Client) Speak(ctx context.Context, text string, voice Voice, speed float64) (Speech, error) {
 	return c.speak(ctx, speechModel, text, voice, speed)
 }
 
-func (c *Client) speak(ctx context.Context, model, text, voice string, speed float64) (Speech, error) {
+func (c *Client) speak(ctx context.Context, model, text string, voice Voice, speed float64) (Speech, error) {
 	if !strings.HasSuffix(model, ":free") {
 		return Speech{}, fmt.Errorf("%w: %s", errPaid, model)
 	}
@@ -78,8 +85,14 @@ func (c *Client) speak(ctx context.Context, model, text, voice string, speed flo
 		"model": model, "input": text, "speed": speed,
 		"response_format": "pcm", "timestamp_granularities": []string{"word"},
 	}
-	if voice != "" {
-		in["voice"] = voice
+	if voice.Sample != nil {
+		ref := []any{map[string]any{"type": "input_audio", "input_audio": map[string]string{"data": "data:audio/wav;base64," + base64.StdEncoding.EncodeToString(voice.Sample)}}}
+		if voice.Transcript != "" {
+			ref = append(ref, map[string]string{"type": "text", "text": voice.Transcript})
+		}
+		in["input_references"] = ref
+	} else if voice.ID != "" {
+		in["voice"] = voice.ID
 	}
 	body, err := json.Marshal(in)
 	if err != nil {

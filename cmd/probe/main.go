@@ -1,5 +1,5 @@
 // Command probe menjalankan eksperimen Fase 0 terhadap OpenRouter.
-// Pemakaian: go run ./cmd/probe kunci|e4|e5|e6|e7|e9s|e10|e10b|e10c|e8|e12 ...
+// Pemakaian: go run ./cmd/probe kunci|e4|e5|e6|e6c|e7|e9s|e10|e10b|e10c|e8|e12 ...
 // Bahan uji dibuat dengan say dan ffmpeg, jadi alat ini hanya untuk komputer pengembang.
 package main
 
@@ -63,7 +63,7 @@ func main() {
 	if err = os.MkdirAll(filepath.Join(dir, "bahan"), 0o755); err != nil {
 		mati(err)
 	}
-	uji := map[string]func(){"kunci": kunci, "e4": e4, "e5": e5, "e6": e6, "e7": e7, "e9s": e9s, "e10": e10, "e10b": e10b, "e10c": e10c, "e8": e8, "e12": e12}
+	uji := map[string]func(){"kunci": kunci, "e4": e4, "e5": e5, "e6": e6, "e6c": e6c, "e7": e7, "e9s": e9s, "e10": e10, "e10b": e10b, "e10c": e10c, "e8": e8, "e12": e12}
 	for _, a := range os.Args[1:] {
 		f, ok := uji[a]
 		if !ok {
@@ -146,12 +146,30 @@ func suara(nama, teks, format string, speed float64) (audio, hasil) {
 	return suaraPustaka(nama, teks, format, speed, "")
 }
 
+// suaraClone mengirim contoh suara bersama teksnya; transkrip boleh kosong.
+func suaraClone(nama, teks, format, contoh, transkrip string) (audio, hasil) {
+	b, err := os.ReadFile(contoh)
+	if err != nil {
+		mati(err)
+	}
+	ref := []any{map[string]any{"type": "input_audio", "input_audio": map[string]string{"data": "data:audio/wav;base64," + base64.StdEncoding.EncodeToString(b)}}}
+	if transkrip != "" {
+		ref = append(ref, map[string]string{"type": "text", "text": transkrip})
+	}
+	return ucap(nama, format, map[string]any{"input": teks, "speed": 1, "input_references": ref})
+}
+
 func suaraPustaka(nama, teks, format string, speed float64, voice string) (audio, hasil) {
-	var a audio
-	isi := map[string]any{"model": gratis(tts), "input": teks, "response_format": format, "speed": speed, "timestamp_granularities": []string{"word"}}
+	isi := map[string]any{"input": teks, "speed": speed}
 	if voice != "" {
 		isi["voice"] = voice
 	}
+	return ucap(nama, format, isi)
+}
+
+func ucap(nama, format string, isi map[string]any) (audio, hasil) {
+	var a audio
+	isi["model"], isi["response_format"], isi["timestamp_granularities"] = gratis(tts), format, []string{"word"}
 	b, _ := json.Marshal(isi)
 	h := minta(nama, "POST", "/audio/speech", "application/json", b)
 	if h.Status == 200 {
@@ -264,6 +282,24 @@ func e6() {
 
 // e7 berurutan: unduhan serentak saling berebut koneksi dan mengacaukan ukuran waktunya.
 // Kasus "lambat" membungkus seluruh teks dengan <slow>, yaitu audio terpanjang yang bisa diminta pengguna.
+// e6c mengulang e6 dengan suara clone. Contohnya suara sintetis: 20 detik dan 60 detik, 44,1 kHz mono.
+func e6c() {
+	const transkrip = "Selamat pagi. Hari ini saya ingin bercerita tentang sebuah kota kecil di tepi laut. Setiap pagi para nelayan pulang membawa ikan, dan pasar mulai ramai sebelum matahari naik."
+	contoh := func(nama string, detik int) string {
+		b := filepath.Join(dir, "bahan", nama+".wav")
+		jalan("ffmpeg", "-y", "-loglevel", "error", "-stream_loop", "-1", "-i", ucapkan(nama+"-asli", transkrip), "-t", fmt.Sprint(detik), "-ar", "44100", "-ac", "1", "-bitexact", b)
+		return b
+	}
+	pendek, panjang := contoh("clone-pendek", 12), contoh("clone-panjang", 60)
+	atur()
+	suaraClone("e6c-pcm", bertag, "pcm", pendek, transkrip)
+	atur()
+	suaraClone("e6c-mp3", bertag, "mp3", pendek, "")
+	atur()
+	suaraClone("e6c-panjang", bertag, "pcm", panjang, "")
+	atur()
+	suaraClone("e6c-400", naskah(400), "pcm", pendek, transkrip)
+}
 func e7() {
 	for _, u := range []struct {
 		nama   string

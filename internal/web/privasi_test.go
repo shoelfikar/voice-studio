@@ -34,6 +34,7 @@ func TestSetiapRutePrivat(t *testing.T) {
 	baru := a.login("baru", awal)
 
 	const rahasia = "Kalimat rahasia raka."
+	k := a.suara(raka, rahasia)
 	n := a.script(raka, "POST", "", isi{rahasia, 1})
 	n = a.buat(raka, n, 44100, 0)
 	bagian, versi := n.Segments[0].ID, n.Segments[0].Audio
@@ -57,24 +58,27 @@ func TestSetiapRutePrivat(t *testing.T) {
 		"PUT /api/segments/{id}/selected-take": {bagian, `{"take_id":"` + versi + `"}`},
 		"GET /api/takes/{id}":                  {versi, ""},
 		"GET /api/takes/{id}/audio":            {versi, ""},
+		"PATCH /api/clones/{id}":               {k.ID, `{"name":"diubah"}`},
+		"DELETE /api/clones/{id}":              {k.ID, ""},
+		"GET /api/clones/{id}/audio":           {k.ID, ""},
 		"GET /api/transcripts/{id}":            {x.ID, ""},
 		"PATCH /api/transcripts/{id}":          {x.ID, `{"text":"diubah"}`},
 		"DELETE /api/transcripts/{id}":         {x.ID, ""},
 		"POST /api/transcripts/{id}/retry":     {x.ID, `{"part_ids":["` + x.Parts[0].ID + `"]}`},
 	}
 	// Rute tanpa {id} yang hanya boleh menjawab dengan data pemilik sesi.
-	daftar := map[string]bool{"GET /api/me": true, "GET /api/scripts": true, "GET /api/transcripts": true, "GET /api/voices": true}
+	daftar := map[string]bool{"GET /api/me": true, "GET /api/scripts": true, "GET /api/transcripts": true, "GET /api/voices": true, "GET /api/clones": true}
 	// Suara tim memang dipakai bersama; membuat data baru tidak menyentuh milik orang lain.
-	bersama := map[string]bool{"GET /api/voices/{id}/sample": true, "POST /api/scripts": true, "POST /api/transcripts": true}
+	bersama := map[string]bool{"GET /api/voices/{id}/sample": true, "POST /api/scripts": true, "POST /api/transcripts": true, "POST /api/clones": true}
 
 	potret := func() (s string) {
-		for _, p := range []string{"/api/scripts/" + n.ID, "/api/scripts/" + n.ID + "/audio", "/api/segments/" + bagian + "/takes", "/api/takes/" + versi, "/api/takes/" + versi + "/audio", "/api/transcripts/" + x.ID, "/api/scripts", "/api/transcripts", "/api/me"} {
+		for _, p := range []string{"/api/scripts/" + n.ID, "/api/scripts/" + n.ID + "/audio", "/api/segments/" + bagian + "/takes", "/api/takes/" + versi, "/api/takes/" + versi + "/audio", "/api/transcripts/" + x.ID, "/api/clones", "/api/clones/" + k.ID + "/audio", "/api/scripts", "/api/transcripts", "/api/me"} {
 			s += a.do(raka, "GET", p, "", 200).Body.String()
 		}
 		return
 	}
 	sebelum := potret()
-	if strings.Count(sebelum, rahasia) < 4 {
+	if strings.Count(sebelum, rahasia) < 5 {
 		t.Fatal("data ujinya tidak memuat teks rahasia")
 	}
 
@@ -118,7 +122,7 @@ func TestSetiapRutePrivat(t *testing.T) {
 				}
 			case daftar[nama]:
 				b := a.do(c, method, pola, "", 200).Body.String()
-				for _, s := range []string{rahasia, n.ID, bagian, versi, x.ID, "raka"} {
+				for _, s := range []string{rahasia, n.ID, bagian, versi, x.ID, k.ID, "raka"} {
 					if strings.Contains(b, s) {
 						t.Errorf("%s oleh %s memuat %q", nama, siapa, s)
 					}

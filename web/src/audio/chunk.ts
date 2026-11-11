@@ -35,10 +35,10 @@ export function titikPotong(pcm: Float32Array): number[] {
 /** Memotong rekaman menjadi beberapa WAV 16-bit mono. Tidak ada sampel yang hilang atau terulang. */
 export function potong(pcm: Float32Array): Blob[] {
   const batas = [0, ...titikPotong(pcm), pcm.length]
-  return batas.slice(1).map((akhir, i) => wav(pcm.subarray(batas[i], akhir)))
+  return batas.slice(1).map((akhir, i) => wav(pcm.subarray(batas[i], akhir), laju))
 }
 
-function wav(pcm: Float32Array): Blob {
+export function wav(pcm: Float32Array, laju: number): Blob {
   const n = pcm.length * 2
   const b = new DataView(new ArrayBuffer(44 + n))
   const teks = (di: number, s: string) => [...s].forEach((c, i) => b.setUint8(di + i, c.charCodeAt(0)))
@@ -61,7 +61,9 @@ function wav(pcm: Float32Array): Blob {
   return new Blob([b], { type: 'audio/wav' })
 }
 
-const terlaluPanjang = (detik: number) => new Error(`Rekamannya ${Math.ceil(detik / 60)} menit. Batasnya ${batasMenit} menit, jadi potong dulu.`)
+/** `batas` dalam detik; `panjang` adalah pesan untuk rekaman yang melewatinya. */
+export type Aturan = { laju: number; batas: number; panjang: (detik: number) => string }
+const aturanTranskripsi: Aturan = { laju, batas: batasMenit * 60, panjang: (d) => `Rekamannya ${Math.ceil(d / 60)} menit. Batasnya ${batasMenit} menit, jadi potong dulu.` }
 
 /** Lama berkas dari metadatanya, atau NaN bila tidak tertulis, seperti pada hasil rekam browser. */
 const lamaBerkas = (berkas: Blob) =>
@@ -78,11 +80,11 @@ const lamaBerkas = (berkas: Blob) =>
     a.src = alamat
   })
 
-/** Mengubah berkas apa pun yang dikenali browser menjadi 16 kHz mono. `pangkas` membuang kelebihannya alih-alih menolak. */
-export async function baca(berkas: Blob, pangkas = false): Promise<Float32Array> {
+/** Mengubah berkas apa pun yang dikenali browser menjadi mono. `pangkas` membuang kelebihannya alih-alih menolak. */
+export async function baca(berkas: Blob, pangkas = false, { laju, batas, panjang }: Aturan = aturanTranskripsi): Promise<Float32Array> {
   // Berkas berjam-jam ditolak sebelum dibuka, karena hasil bukaannya bisa menghabiskan memori.
   const lama = await lamaBerkas(berkas)
-  if (!pangkas && lama > batasMenit * 60 + 1) throw terlaluPanjang(lama)
+  if (!pangkas && lama >= batas + 1) throw new Error(panjang(lama))
   let a: AudioBuffer
   try {
     const isi = await berkas.arrayBuffer()
@@ -91,9 +93,8 @@ export async function baca(berkas: Blob, pangkas = false): Promise<Float32Array>
     if (e instanceof DOMException && e.name === 'EncodingError') throw new Error('Berkas ini tidak bisa dibaca. Coba MP3, WAV, atau M4A.')
     throw new Error('Perangkat ini tidak sanggup memproses rekaman sepanjang itu. Potong rekamannya, lalu coba lagi.')
   }
-  const batas = batasMenit * 60 * laju
-  if (!pangkas && a.length > batas + laju) throw terlaluPanjang(a.duration)
-  const pcm = a.getChannelData(0).subarray(0, pangkas ? batas : undefined)
+  if (!pangkas && a.length >= (batas + 1) * laju) throw new Error(panjang(a.duration))
+  const pcm = a.getChannelData(0).subarray(0, pangkas ? batas * laju : undefined)
   for (let k = 1; k < a.numberOfChannels; k++) {
     const lain = a.getChannelData(k)
     for (let i = 0; i < pcm.length; i++) pcm[i] += lain[i]

@@ -2,12 +2,13 @@ import { useSyncExternalStore } from 'react'
 import { api, pesan } from '../api'
 import type { Transkrip } from '../transkrip'
 import { baca, batasMenit, laju, potong } from './chunk'
+import { bukaMikrofon, type Mikrofon } from './mikrofon'
 
 /** Rekaman yang belum dikirim. Disimpan di luar komponen, supaya tidak hilang saat berpindah halaman. */
 export type Rekaman =
   | { jenis: 'kosong'; galat?: string }
   | { jenis: 'meminta' | 'menyiapkan' }
-  | { jenis: 'merekam'; sejak: number; level: () => number; hentikan: () => void }
+  | ({ jenis: 'merekam' } & Mikrofon)
   | { jenis: 'siap' | 'mengirim'; judul: string; detik: number; potongan: Blob[]; galat?: string }
 
 let kini: Rekaman = { jenis: 'kosong' }
@@ -39,9 +40,6 @@ export function kosongkanRekaman() {
   if (lama.jenis === 'merekam') lama.hentikan()
 }
 
-/** Alasan tombol Rekam tidak bisa dipakai, atau kosong. */
-export const alasanRekam = () => (navigator.mediaDevices ? '' : 'Rekam hanya bisa lewat HTTPS. Kamu tetap bisa mengunggah rekaman.')
-
 async function siapkan(berkas: Blob, judul: string, pangkas: boolean, milikku: number) {
   pasang({ jenis: 'menyiapkan' })
   await new Promise((f) => setTimeout(f, 50)) // supaya "Menyiapkan…" sempat tampil sebelum hitungannya
@@ -59,49 +57,18 @@ export const unggah = (berkas: File) => siapkan(berkas, berkas.name.replace(/\.\
 export async function rekam() {
   const milikku = ++giliran
   pasang({ jenis: 'meminta' })
-  let aliran: MediaStream
+  let mik: Mikrofon
   try {
-    aliran = await navigator.mediaDevices.getUserMedia({ audio: true })
+    mik = await bukaMikrofon(batasMenit * 60)
   } catch (e) {
-    const ditolak = e instanceof DOMException && e.name === 'NotAllowedError'
-    if (milikku === giliran)
-      pasang({ jenis: 'kosong', galat: ditolak ? 'Browser memblokir mikrofon. Izinkan lewat pengaturan situs, atau unggah rekaman.' : 'Mikrofon tidak ditemukan. Sambungkan mikrofon, atau unggah rekaman.' })
+    if (milikku === giliran) pasang({ jenis: 'kosong', galat: pesan(e) })
     return
   }
-  const lepas = () => aliran.getTracks().forEach((t) => t.stop())
-  if (milikku !== giliran) return lepas()
-
-  const konteks = new AudioContext()
-  const ukur = konteks.createAnalyser()
-  ukur.fftSize = 8192 // lebih panjang dari jeda antarbacaan, supaya tidak ada suara yang terlewat
-  const data = new Float32Array(ukur.fftSize)
-  konteks.createMediaStreamSource(aliran).connect(ukur)
-
-  const isi: Blob[] = []
-  const perekam = new MediaRecorder(aliran)
-  const awal = new Date()
-  const habis = setTimeout(() => hentikan(), batasMenit * 60_000)
-  const hentikan = () => perekam.state !== 'inactive' && perekam.stop()
-  perekam.ondataavailable = (e) => isi.push(e.data)
-  // Juga terpanggil bila mikrofonnya dicabut.
-  perekam.onstop = () => {
-    clearTimeout(habis)
-    lepas()
-    konteks.close()
-    if (milikku !== giliran) return
-    const kapan = awal.toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
-    siapkan(new Blob(isi, { type: perekam.mimeType }), `Rekaman ${kapan}`, true, milikku)
-  }
-  perekam.start()
-  pasang({
-    jenis: 'merekam',
-    sejak: performance.now(),
-    hentikan,
-    level: () => {
-      ukur.getFloatTimeDomainData(data)
-      return Math.sqrt(data.reduce((a, x) => Math.max(a, Math.abs(x)), 0))
-    },
-  })
+  if (milikku !== giliran) return mik.hentikan()
+  const kapan = new Date().toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+  pasang({ jenis: 'merekam', ...mik })
+  const isi = await mik.hasil
+  if (milikku === giliran) siapkan(isi, `Rekaman ${kapan}`, true, milikku)
 }
 
 /** Mengirim rekaman yang siap. `request` potongan pertama dikerjakan sekarang, sisanya ditahan. */

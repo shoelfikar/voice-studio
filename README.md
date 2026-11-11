@@ -96,7 +96,7 @@ SQLite runs through a pure Go driver, so the binary builds without cgo.
 
 ## Status
 
-Narration, dialogue, playback, history, team voices, and account management work today. Transcription works too, but its accuracy has only been checked with synthetic Indonesian speech and one short human recording. Voice cloning works, but it has only been checked with synthetic speech so far, so how closely it matches a real person is untested. The interface has been tested in Chromium on macOS and tried on one phone. The server has been run on macOS, Linux arm64, and Linux amd64. CI builds it on Linux amd64 and runs the binary in an empty root folder.
+Narration, dialogue, playback, history, team voices, and account management work today. Transcription works too, but its accuracy has only been checked with synthetic Indonesian speech and one short human recording. Voice cloning works, but how closely it matches has only been judged by one person listening to their own cloned voice. The interface has been tested in Chromium on macOS and tried on one phone. The server has been run on macOS, Linux arm64, and Linux amd64. CI builds it on Linux amd64 and runs the binary in an empty root folder.
 
 ## License
 

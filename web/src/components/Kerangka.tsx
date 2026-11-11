@@ -1,4 +1,4 @@
-import { AudioLines, ChevronsUpDown, History, Menu as IkonMenu, Mic, PanelLeft, Plus, Users, type LucideIcon } from 'lucide-react'
+import { AudioLines, ChevronsUpDown, History, Menu as IkonMenu, Mic, MicVocal, PanelLeft, Plus, Users, type LucideIcon } from 'lucide-react'
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { api, pesan, sisaJatah, type Akun } from '../api'
 import { useRekaman } from '../audio/rekaman'
@@ -43,6 +43,7 @@ export function Kerangka({ akun, penuh, keluar, children }: { akun: Akun; penuh?
   const halaman: { ke: string; nama: string; Gambar: LucideIcon }[] = [
     { ke: '/', nama: 'Studio', Gambar: AudioLines },
     { ke: '/transkripsi', nama: 'Transkripsi', Gambar: Mic },
+    { ke: '/suara', nama: 'Suara', Gambar: MicVocal },
     { ke: '/riwayat', nama: 'Riwayat', Gambar: History },
     ...(akun.is_admin ? [{ ke: '/admin', nama: 'Admin', Gambar: Users }] : []),
   ]
@@ -51,7 +52,7 @@ export function Kerangka({ akun, penuh, keluar, children }: { akun: Akun; penuh?
   const kini = induk === '/password' || halaman.some((h) => h.ke === induk) ? induk : '/'
   const sisa = sisaJatah(akun)
 
-  const perluMuat = kini === '/admin' || kini === '/password' || kini === '/transkripsi'
+  const perluMuat = kini !== '/' && kini !== '/riwayat'
   useEffect(() => {
     if (perluMuat && !pustaka.isi()) pustaka.muat().catch(() => {}) // Studio dan Riwayat memuatnya sendiri
   }, [perluMuat])

@@ -1,8 +1,9 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import type { KuotaAkun } from '../src/api'
+import { pernyataanIzin } from '../src/audio/contoh'
 import { contoh } from '../src/naskah'
-import { akun, bagian, dialog, galat, isiDialog, layarTranskrip, masuk, naskah, rincian, saya, studio, suaraTim, tiru, transkrip, wav, type Jawab } from './tiru'
+import { akun, bagian, dialog, galat, isiDialog, layarSuara, layarTranskrip, masuk, naskah, rincian, saya, studio, suaraTim, tiru, tiruan, transkrip, wav, type Jawab } from './tiru'
 
 // Setiap fase menambahkan layar dan state-nya ke daftar ini.
 
@@ -17,7 +18,7 @@ async function periksa(page: Page) {
   if (page.viewportSize()!.width === 360) {
     const kecil = await page.locator('button:visible, a:visible, input:visible, select:visible, [role=slider]:visible').evaluateAll((es) =>
       es
-        .map((e) => ({ nama: e.getAttribute('aria-label') ?? e.textContent, r: (e.closest('label:has(input[type=radio])') ?? e).getBoundingClientRect() }))
+        .map((e) => ({ nama: e.getAttribute('aria-label') ?? e.textContent, r: (e.closest('label:has(input[type=radio], input[type=checkbox])') ?? e).getBoundingClientRect() }))
         .filter(({ r }) => r.width < 44 || r.height < 44)
         .map(({ nama, r }) => `${nama} ${r.width}x${r.height}`),
     )
@@ -240,6 +241,13 @@ const layar: Record<string, { alamat?: string; api: Record<string, Jawab | 'gant
       await expect(p.getByRole('button', { name: 'Hentikan contoh Wanita Indonesia' })).toBeInViewport({ ratio: 1 })
     },
   },
+  'studio, pilih suara tiruan': {
+    api: { ...studio({ ...sebagian, voice: 'SINTA' }), 'GET /clones': { isi: tiruan } },
+    lalu: async (p) => {
+      await p.getByRole('button', { name: 'Suara: Sinta dengan nama suara yang panjang sekali' }).click()
+      await expect(p.getByRole('button', { name: 'Buat suara dari rekaman' })).toBeInViewport({ ratio: 1 })
+    },
+  },
   'studio, suara dicabut dan contoh gagal': {
     api: { ...studio({ ...sebagian, voice: 'hilang' }), 'GET /voices/w1/sample': galat(404, 'tanpa_contoh', 'Suara ini tidak punya contoh audio.') },
     lalu: async (p) => {
@@ -420,6 +428,62 @@ const layar: Record<string, { alamat?: string; api: Record<string, Jawab | 'gant
     lalu: async (p) => {
       await p.getByRole('button', { name: 'Hapus transkrip ini' }).click()
       await expect(p.getByText('Hapus transkrip "Rapat Senin"?')).toBeVisible()
+    },
+  },
+  suara: {
+    alamat: '/suara',
+    api: { ...layarSuara(tiruan), 'GET /clones/RAKA/audio': galat(404, 'tidak_ada', '') },
+    lalu: async (p) => {
+      await expect(p.getByText('0:24, dibuat 24 Des')).toBeVisible()
+      await p.getByRole('button', { name: 'Putar contoh Raka' }).click()
+      await expect(p.getByRole('alert')).toHaveText('Contoh suara ini tidak bisa diputar.')
+    },
+  },
+  'suara, kosong': {
+    alamat: '/suara',
+    api: layarSuara([]),
+    lalu: async (p) => {
+      await expect(p.getByText(/^Pagi ini aku berjalan ke pasar/)).toBeVisible()
+      await expect(p.getByRole('button', { name: 'Simpan suara' })).toBeDisabled()
+      await expect(p.getByRole('button', { name: 'Batal' })).toHaveCount(0)
+    },
+  },
+  'suara, memuat': { alamat: '/suara', api: { ...layarSuara([]), 'GET /clones': 'gantung' }, lalu: (p) => expect(p.getByLabel('Memuat suara')).toBeVisible() },
+  'suara, gagal dimuat': { alamat: '/suara', api: { ...layarSuara([]), 'GET /clones': galat(500, 'server', 'Server gagal memproses permintaan ini. Coba lagi.') }, lalu: (p) => expect(p.getByRole('button', { name: 'Coba lagi' })).toBeVisible() },
+  'suara, siap disimpan': {
+    alamat: '/suara',
+    api: layarSuara(tiruan),
+    lalu: async (p) => {
+      await p.getByRole('button', { name: 'Buat suara', exact: true }).click()
+      await p.getByLabel('Nama suara', { exact: true }).fill('Dewi')
+      await p.getByLabel('Berkas contoh suara').setInputFiles({ name: 'dewi.wav', mimeType: 'audio/wav', buffer: wav(12, 8000, 0.3) })
+      await p.getByLabel(pernyataanIzin).check()
+      await expect(p.getByRole('button', { name: 'Simpan suara' })).toBeEnabled()
+    },
+  },
+  'suara, terlalu pendek': {
+    alamat: '/suara',
+    api: layarSuara([]),
+    lalu: async (p) => {
+      await p.getByLabel('Berkas contoh suara').setInputFiles({ name: 'dewi.wav', mimeType: 'audio/wav', buffer: wav(7, 8000, 0.3) })
+      await expect(p.getByRole('alert')).toHaveText('Rekamannya 7 detik. Butuh minimal 10 detik.')
+    },
+  },
+  'suara, ubah nama ditolak': {
+    alamat: '/suara',
+    api: { ...layarSuara(tiruan), 'PATCH /clones/RAKA': galat(400, 'nama', 'Nama suara harus 1 sampai 40 karakter.') },
+    lalu: async (p) => {
+      await p.getByRole('button', { name: 'Ubah nama Raka' }).click()
+      await p.getByRole('button', { name: 'Simpan' }).click()
+      await expect(p.getByRole('alert')).toHaveText('Nama suara harus 1 sampai 40 karakter.')
+    },
+  },
+  'suara, hapus': {
+    alamat: '/suara',
+    api: layarSuara(tiruan),
+    lalu: async (p) => {
+      await p.getByRole('button', { name: 'Hapus Raka' }).click()
+      await expect(p.getByText(/^Rekamannya dihapus dari server ini\. Data yang sudah dikirim/)).toBeVisible()
     },
   },
   riwayat: {

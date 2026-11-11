@@ -120,7 +120,13 @@ func (q *Queue) send(ctx context.Context, job store.Job) (save func() error, err
 		text, err := q.client.Transcribe(ctx, wav, job.Language)
 		return func() error { return q.store.FinishPart(job.ID, text) }, err
 	}
-	s, err := q.client.Speak(ctx, job.Text, job.Voice, job.Speed)
+	voice := openrouter.Voice{ID: job.Voice, Transcript: job.SampleText}
+	if job.Sample != "" {
+		if voice.Sample, err = os.ReadFile(job.Sample); err != nil {
+			return nil, err
+		}
+	}
+	s, err := q.client.Speak(ctx, job.Text, voice, job.Speed)
 	return func() error {
 		return q.store.Finish(job.ID, audio.WAV(s.PCM, s.Rate), s.Rate, audio.Length(s.PCM, s.Rate), s.Words)
 	}, err
@@ -157,7 +163,10 @@ func (q *Queue) process(ctx context.Context, job store.Job) {
 		if op, ok := errors.AsType[*net.OpError](err); ok && op.Op == "dial" {
 			code, counted = store.FailedUnreachable, false // sambungan tidak pernah terbuka
 		} else if _, ok := errors.AsType[*fs.PathError](err); ok {
-			counted = false // rekamannya tidak terbaca, jadi tidak ada yang dikirim
+			counted = false // berkasnya tidak terbaca, jadi tidak ada yang dikirim
+			if job.Sample != "" {
+				code = store.FailedVoice // suaranya baru saja dihapus pemiliknya
+			}
 		} else if n, ok := errors.AsType[net.Error](err); ok && n.Timeout() {
 			code = store.FailedNoAnswer
 		}

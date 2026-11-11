@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { akun, bagian, dialog, galat, layarTranskrip, masuk, naskah, rincian, saya, studio, suaraTim, tiru, transkrip, wav } from './tiru'
+import { pernyataanIzin } from '../src/audio/contoh'
+import { akun, bagian, dialog, galat, layarSuara, layarTranskrip, masuk, naskah, rincian, saya, studio, suaraTim, tiru, tiruan, transkrip, wav } from './tiru'
 
 // Semua alur tanpa mouse (R-31). Penanda fokus di kedua tema diperiksa tampilan.spec.ts.
 test.skip(({ colorScheme }) => colorScheme === 'dark', 'perilakunya tidak bergantung pada tema')
@@ -161,6 +162,43 @@ test('transkripsi: mengunggah, menyunting, lalu menghapus', async ({ page }) => 
   await tekan(page.getByRole('dialog').getByRole('button', { name: /^Hapus/ }))
   await hapus
   await expect(page).toHaveURL('/transkripsi')
+})
+
+test('suara: membuat, mengganti nama, lalu menghapus', async ({ page }) => {
+  const [raka, sinta] = tiruan
+  await tiru(page, { ...layarSuara([raka]), 'POST /clones': { status: 201, isi: sinta }, 'PATCH /clones/RAKA': { isi: { ...raka, name: 'Raka asli' } }, 'DELETE /clones/SINTA': { status: 204 } })
+  await page.goto('/suara')
+  await tekan(tombol(page, 'Buat suara'))
+  await fokusTetapAda(page)
+  await ke(page.getByLabel('Nama suara', { exact: true }))
+  await page.keyboard.type('Sinta')
+  const pilih = page.waitForEvent('filechooser')
+  await tekan(tombol(page, 'Unggah'))
+  await (await pilih).setFiles({ name: 'sinta.wav', mimeType: 'audio/wav', buffer: wav(12, 8000, 0.3) })
+  await expect(tombol(page, 'Putar rekaman')).toBeVisible()
+  await fokusTetapAda(page)
+  await ke(page.getByLabel(pernyataanIzin))
+  await page.keyboard.press('Space')
+  const kirim = minta(page, 'POST', '/clones')
+  await tekan(tombol(page, 'Simpan suara'))
+  await kirim
+  await expect(tombol(page, 'Hapus ' + sinta.name)).toBeVisible()
+  await fokusTetapAda(page)
+
+  await tekan(tombol(page, 'Ubah nama Raka'))
+  await ke(page.getByLabel('Nama suara', { exact: true }))
+  await page.keyboard.press('End')
+  await page.keyboard.type(' asli')
+  const ubah = minta(page, 'PATCH', '/clones/RAKA')
+  await page.keyboard.press('Enter')
+  expect((await ubah).postDataJSON()).toEqual({ name: 'Raka asli' })
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await fokusTetapAda(page)
+
+  await tekan(tombol(page, 'Hapus ' + sinta.name))
+  await tekan(tombol(page, 'Hapus suara'))
+  await expect(tombol(page, 'Hapus ' + sinta.name)).toHaveCount(0)
+  await fokusTetapAda(page)
 })
 
 test('riwayat: membuka dan menghapus naskah', async ({ page }) => {

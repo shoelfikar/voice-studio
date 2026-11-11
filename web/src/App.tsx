@@ -8,6 +8,7 @@ import { GantiPassword } from './pages/GantiPassword'
 import { Masuk } from './pages/Masuk'
 import { Riwayat } from './pages/Riwayat'
 import { Studio } from './pages/Studio'
+import { Suara } from './pages/Suara'
 import { Transkripsi } from './pages/Transkripsi'
 import { kosongkanRekaman } from './audio/rekaman'
 import { pustaka } from './pustaka'
@@ -67,15 +68,18 @@ export function App() {
       const password = alamat === '/password'
       const admin = alamat === '/admin' && akun.is_admin
       const riwayat = alamat === '/riwayat'
+      const suara = alamat === '/suara'
       const transkrip = /^\/transkripsi(?:\/(\w+))?$/.exec(alamat)
       return (
-        <Kerangka akun={akun} penuh={!admin && !riwayat && !password} keluar={() => setSesi({ jenis: 'keluar' })}>
+        <Kerangka akun={akun} penuh={!admin && !riwayat && !suara && !password} keluar={() => setSesi({ jenis: 'keluar' })}>
           {password ? (
             <GantiPassword selesai={muat} />
           ) : admin ? (
             <Admin saya={akun} berubah={muat} />
           ) : riwayat ? (
             <Riwayat berubah={muat} />
+          ) : suara ? (
+            <Suara />
           ) : transkrip ? (
             <Transkripsi id={transkrip[1] ?? ''} sisa={sisaJatah(akun)} berubah={muat} />
           ) : (

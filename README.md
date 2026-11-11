@@ -19,7 +19,8 @@ The interface is in Indonesian, where the app is called Studio Suara. Screenshot
 - **WAV download.** Parts are joined into one file once they all match the current script.
 - **Transcription.** Record or upload up to 30 minutes. The browser splits it at quiet moments, a failed part can be retried on its own, and the text can be edited, copied, or downloaded.
 - **Quota you can see.** Each action shows how many requests it costs. Admins set a daily limit per person, and work that runs out of quota waits instead of failing.
-- **Private by default.** Admins create the accounts. Scripts and audio are visible only to their owner, not to admins.
+- **Voice cloning.** Record or upload 10 to 60 seconds, confirm that the speaker agreed, and use the voice in any script.
+- **Private by default.** Admins create the accounts. Scripts, audio, and cloned voices are visible only to their owner, not to admins.
 
 | Narration, with one part to retry | On a phone |
 |---|---|
@@ -55,6 +56,8 @@ Your scripts and recordings are sent to OpenRouter and its provider. The server 
 ### Voices
 
 Scripts use the model's default voice until an admin adds others from the public Fish Audio library on the Admin page. Library voices are uploaded by the public, and some imitate real people, so add only voices you are allowed to use.
+
+Each person can also clone a voice from a short recording on the Suara page. The server keeps the recording until its owner deletes it, and sends it to OpenRouter and Fish Audio with every request that uses the voice. The app stores the consent statement but cannot verify it, so clone only people who agreed.
 
 ## Running it for a team
 
@@ -93,7 +96,7 @@ SQLite runs through a pure Go driver, so the binary builds without cgo.
 
 ## Status
 
-Narration, dialogue, playback, history, team voices, and account management work today. Transcription works too, but its accuracy has only been checked with synthetic Indonesian speech and one short human recording. Voice cloning is planned and not built yet. The interface has been tested in Chromium on macOS and tried on one phone. The server has been run on macOS, Linux arm64, and Linux amd64. CI builds it on Linux amd64 and runs the binary in an empty root folder.
+Narration, dialogue, playback, history, team voices, and account management work today. Transcription works too, but its accuracy has only been checked with synthetic Indonesian speech and one short human recording. Voice cloning works, but how closely it matches has only been judged by one person listening to their own cloned voice. The interface has been tested in Chromium on macOS and tried on one phone. The server has been run on macOS, Linux arm64, and Linux amd64. CI builds it on Linux amd64 and runs the binary in an empty root folder.
 
 ## License
 

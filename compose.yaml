@@ -1,0 +1,13 @@
+services:
+  studio:
+    build: .
+    image: voice-studio
+    restart: unless-stopped
+    user: "${STUDIO_USER:-1000:1000}" # pemilik folder data dan tls
+    ports:
+      - "${STUDIO_PORT:-8443}:8443"
+    environment:
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+    volumes:
+      - ./data:/data
+      - ./tls:/tls:ro

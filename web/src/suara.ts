@@ -1,20 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from './api'
 
-/** Suara pustaka Fish yang dipilih admin. */
-export type Suara = { id: string; name: string; gender: 'female' | 'male' | '' }
+/** Suara yang bisa dipilih: suara pustaka Fish pilihan admin, atau tiruan `milikku`. */
+export type Suara = { id: string; name: string; gender: 'female' | 'male' | ''; milikku?: boolean }
+/** Suara tiruan milik akun ini. */
+export type Tiruan = { id: string; name: string; transcript: string; duration_ms: number; created_at: string }
 export const namaGender = { female: 'Wanita', male: 'Pria', '': '' }
 
-/** Daftar suara tim; null bila tidak bisa dimuat. */
+/** Suara tiruan sendiri, lalu suara tim; null bila tidak bisa dimuat. */
 export function useDaftarSuara() {
   const [daftar, setDaftar] = useState<Suara[] | null>()
   useEffect(() => {
-    api<Suara[]>('GET', '/voices').then(setDaftar, () => setDaftar(null))
+    Promise.all([api<Tiruan[]>('GET', '/clones'), api<Suara[]>('GET', '/voices')]).then(
+      ([tiruan, tim]) => setDaftar([...tiruan.map(({ id, name }): Suara => ({ id, name, gender: '', milikku: true })), ...tim]),
+      () => setDaftar(null),
+    )
   }, [])
   return daftar
 }
 
-/** Memutar contoh suara, satu per satu. Alamatnya dipasang langsung di dalam klik supaya Safari mengizinkannya. */
+/** Memutar contoh suara, satu per satu. `jalur` adalah jalur API atau alamat blob. Alamatnya dipasang langsung di dalam klik supaya Safari mengizinkannya. */
 export function useContoh() {
   const audio = useRef<HTMLAudioElement>(null)
   const [diputar, setDiputar] = useState('')
@@ -30,7 +35,7 @@ export function useContoh() {
     document.querySelectorAll('audio').forEach((x) => x.pause()) // pemutar naskah
     const a = (audio.current ??= new Audio())
     a.onended = () => setDiputar('')
-    a.src = '/api' + jalur
+    a.src = jalur.startsWith('blob:') ? jalur : '/api' + jalur
     setDiputar(id)
     a.play().catch((e) => {
       if (e.name === 'AbortError') return // sudah diganti contoh lain

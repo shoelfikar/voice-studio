@@ -46,7 +46,7 @@ func server(t *testing.T, status int, file string) (*Client, *http.Request, *map
 
 func TestSpeak(t *testing.T) {
 	c, r, sent := server(t, 200, "tts_200.json")
-	a, err := c.Speak(t.Context(), "<slow>Halo</slow>", "", 1.2)
+	a, err := c.Speak(t.Context(), "<slow>Halo</slow>", Voice{}, 1.2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,8 +60,21 @@ func TestSpeak(t *testing.T) {
 	if b, _ := json.Marshal(sent); string(b) != want {
 		t.Errorf("isi request:\n%s\ningin\n%s", b, want)
 	}
-	if _, err := c.Speak(t.Context(), "Halo", "8a62f569", 1); err != nil || (*sent)["voice"] != "8a62f569" {
+	if _, err := c.Speak(t.Context(), "Halo", Voice{ID: "8a62f569"}, 1); err != nil || (*sent)["voice"] != "8a62f569" {
 		t.Errorf("voice %v (%v)", (*sent)["voice"], err)
+	}
+
+	delete(*sent, "voice")
+	for text, want := range map[string]string{
+		"":     `[{"input_audio":{"data":"data:audio/wav;base64,UklGRg=="},"type":"input_audio"}]`,
+		"Halo": `[{"input_audio":{"data":"data:audio/wav;base64,UklGRg=="},"type":"input_audio"},{"text":"Halo","type":"text"}]`,
+	} {
+		if _, err := c.Speak(t.Context(), "Halo", Voice{ID: "TIRUAN", Sample: []byte("RIFF"), Transcript: text}, 1); err != nil {
+			t.Fatal(err)
+		}
+		if b, _ := json.Marshal((*sent)["input_references"]); string(b) != want || (*sent)["voice"] != nil {
+			t.Errorf("contoh suara: %s, voice %v", b, (*sent)["voice"])
+		}
 	}
 }
 
@@ -88,7 +101,7 @@ func TestJawabanError(t *testing.T) {
 		{"504_tts.json", 504, false, 0},
 	} {
 		c, _, _ := server(t, x.status, x.file)
-		_, err := c.Speak(t.Context(), "Halo", "abc", 1)
+		_, err := c.Speak(t.Context(), "Halo", Voice{ID: "abc"}, 1)
 		e, ok := errors.AsType[*Error](err)
 		if !ok {
 			t.Errorf("%s: %v", x.file, err)
@@ -112,7 +125,7 @@ func TestTolakJawabanRusak(t *testing.T) {
 		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, body) }))
 		c := New("k")
 		c.url = s.URL
-		if _, err := c.Speak(t.Context(), "Halo", "abc", 1); err == nil {
+		if _, err := c.Speak(t.Context(), "Halo", Voice{ID: "abc"}, 1); err == nil {
 			t.Errorf("%s diterima", name)
 		} else if _, ok := errors.AsType[*Error](err); ok {
 			t.Errorf("%s: jawaban 200 yang rusak tetap memotong kuota, jadi bukan Error: %v", name, err)
@@ -124,14 +137,14 @@ func TestTolakJawabanRusak(t *testing.T) {
 func TestTolakModelBerbayar(t *testing.T) {
 	c, r, _ := server(t, 200, "tts_200.json")
 	for _, m := range []string{"fish-audio/s3-pro", "fish-audio/s3-pro:free:nitro", ""} {
-		if _, err := c.speak(t.Context(), m, "Halo", "", 1); !errors.Is(err, errPaid) {
+		if _, err := c.speak(t.Context(), m, "Halo", Voice{}, 1); !errors.Is(err, errPaid) {
 			t.Errorf("%q: %v", m, err)
 		}
 	}
 	if r.URL != nil {
 		t.Error("request tetap terkirim")
 	}
-	if _, err := New("").Speak(t.Context(), "Halo", "", 1); err == nil {
+	if _, err := New("").Speak(t.Context(), "Halo", Voice{}, 1); err == nil {
 		t.Error("key kosong diterima")
 	}
 }

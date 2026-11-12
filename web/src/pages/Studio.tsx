@@ -487,7 +487,7 @@ export function Studio({ akun, admin, sisa, berubah }: { akun: number; admin: bo
                 </Tombol>
               )}
               {!isi.dialog && (
-                <PilihSuara label="Suara" nilai={isi.voice ?? ''} ubah={(voice) => setIsi({ ...isi, voice })} daftar={suaraTim} admin={admin} className="max-lebar:shrink-0 lebar:max-w-48" kelasNama="max-lebar:hidden" />
+                <PilihSuara label="Suara" nilai={isi.voice ?? ''} ubah={(voice) => setIsi({ ...isi, voice })} daftar={suaraTim} kelola admin={admin} className="max-lebar:shrink-0 lebar:max-w-48" kelasNama="max-lebar:hidden" />
               )}
               <Pilihan aria-label="Kecepatan" value={isi.speed} onChange={(e) => setIsi({ ...isi, speed: Number(e.target.value) })} className="tabular-nums max-lebar:text-naskah">
                 {kecepatan.map((k) => (

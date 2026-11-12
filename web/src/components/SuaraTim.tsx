@@ -75,7 +75,7 @@ export function SuaraTim() {
   )
 }
 
-function BarisSuara({ suara, ket, main, gagal, putar, children }: { suara: Suara; ket?: string; main: boolean; gagal: boolean; putar: () => void; children: React.ReactNode }) {
+export function BarisSuara({ suara, ket, main, gagal, putar, children }: { suara: Suara; ket?: string; main: boolean; gagal: boolean; putar: () => void; children: React.ReactNode }) {
   return (
     <li className="flex min-h-14 items-center gap-2 rounded-kontrol py-1 pr-1 hover:bg-angkat">
       <TombolPutar main={main} label={`${main ? 'Hentikan' : 'Putar'} contoh ${suara.name}`} onClick={putar} />

@@ -4,14 +4,10 @@ import { api, pesan } from '../api'
 import { Konfirmasi } from '../components/dasar/Konfirmasi'
 import { GagalMuat, Kosong, Memuat } from '../components/dasar/Keadaan'
 import { Tombol, TombolHapus } from '../components/dasar/Tombol'
+import { tanggal } from '../naskah'
 import { pustaka, useDaftar } from '../pustaka'
 import { daftarTranskrip, suntingan, teksHapus } from '../transkrip'
 import { pergi } from '../useAlamat'
-
-const tanggal = (iso: string) => {
-  const t = new Date(iso)
-  return t.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: t.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' })
-}
 
 type Baris = { id: string; judul: string; jenis: 'Narasi' | 'Dialog' | 'Transkrip'; waktu: string }
 const gambar = { Narasi: AudioLines, Dialog: MessagesSquare, Transkrip: Mic }

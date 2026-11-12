@@ -110,7 +110,7 @@ export function teksMasalah({ code, tag, part }: Masalah) {
 }
 
 export const teksGagal: Record<string, string> = {
-  suara_hilang: 'Suaranya sudah dihapus dari Fish Audio. Pilih suara lain.',
+  suara_hilang: 'Suaranya sudah dihapus. Pilih suara lain.',
   layanan: 'Fish Audio gagal membuat bagian ini.',
   tanpa_jawaban: 'Tidak ada jawaban setelah 2 menit.',
   tak_terhubung: 'Server tidak bisa menghubungi OpenRouter.',
@@ -132,4 +132,10 @@ export function teksTahan(kode: string, sisa: number, benda = 'Bagian', model = 
     default:
       return 'Jatah sudah tersedia lagi. Tekan Lanjutkan untuk menyelesaikan sisanya.'
   }
+}
+
+/** "24 Des", dengan tahun bila bukan tahun ini. */
+export const tanggal = (iso: string) => {
+  const t = new Date(iso)
+  return t.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: t.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' })
 }

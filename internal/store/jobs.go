@@ -19,7 +19,7 @@ const (
 	HeldKey     = "key_ditolak"
 	HeldModel   = "model_hilang"
 
-	FailedVoice       = "suara_hilang"      // suaranya sudah dihapus dari Fish
+	FailedVoice       = "suara_hilang"      // suaranya sudah dihapus dari Fish atau oleh pemiliknya
 	FailedService     = "layanan"           // jawabannya error, rusak, atau terputus
 	FailedUnreachable = "tak_terhubung"     // request tidak pernah terkirim
 	FailedNoAnswer    = "tanpa_jawaban"     // terkirim, tetapi tidak dijawab sampai batas waktu
@@ -29,7 +29,7 @@ const (
 var (
 	ErrStale   = errors.New("bagian sudah tidak ada atau sedang dibuat")
 	ErrInvalid = errors.New("bagian memuat kesalahan")
-	ErrVoice   = errors.New("suara sudah dicabut admin")
+	ErrVoice   = errors.New("suara sudah dicabut atau dihapus")
 )
 
 // Job adalah satu request ke OpenRouter: membuat satu versi audio, atau mentranskripsi satu potongan.
@@ -38,6 +38,9 @@ type Job struct {
 	Text  string
 	Voice string // kosong berarti suara bawaan
 	Speed float64
+
+	Sample     string // berkas contoh bila Voice adalah suara tiruan
+	SampleText string
 
 	Upload   string // berkas potongan rekaman; kosong berarti pekerjaan ini membuat audio
 	Language string // kosong berarti dideteksi
@@ -51,9 +54,9 @@ var (
 	takes    = jobTable{"takes", "takes t JOIN segments g ON g.id = t.segment_id JOIN scripts s ON s.id = g.script_id"}
 	parts    = jobTable{"transcript_parts", "transcript_parts t JOIN transcripts s ON s.id = t.transcript_id"}
 	allJobs  = []jobTable{takes, parts}
-	jobQuery = `SELECT 'takes', t.id, t.text, COALESCE(t.voice_id, ''), t.speed, '', t.quota_day, s.user_id, t.created_at AS at, t.rowid AS nomor
-		FROM ` + takes.from + ` WHERE t.status = 'antre'
-		UNION ALL SELECT 'transcript_parts', t.id, '', '', 0, s.language, t.quota_day, s.user_id, t.queued_at, t.rowid
+	jobQuery = `SELECT 'takes', t.id, t.text, COALESCE(t.voice_id, ''), t.speed, COALESCE(c.id, ''), COALESCE(c.transcript, ''), '', t.quota_day, s.user_id, t.created_at AS at, t.rowid AS nomor
+		FROM ` + takes.from + ` LEFT JOIN voices c ON c.id = t.voice_id AND c.user_id = s.user_id WHERE t.status = 'antre'
+		UNION ALL SELECT 'transcript_parts', t.id, '', '', 0, '', '', s.language, t.quota_day, s.user_id, t.queued_at, t.rowid
 		FROM ` + parts.from + ` WHERE t.status = 'antre'
 		ORDER BY at, nomor LIMIT 1`
 )
@@ -79,6 +82,7 @@ func (s *Store) Enqueue(userID int64, scriptID string, segmentIDs []string) erro
 			var text, take, status string
 			var voiceOK bool
 			err := tx.QueryRow(`SELECT g.text, COALESCE(n.id, ''), COALESCE(n.status, ''), g.voice = '' OR EXISTS (SELECT 1 FROM library_voices WHERE id = g.voice)
+					OR EXISTS (SELECT 1 FROM voices WHERE id = g.voice AND user_id = s.user_id)
 				FROM segments g JOIN scripts s ON s.id = g.script_id
 				LEFT JOIN takes n ON n.rowid = (SELECT max(rowid) FROM takes WHERE segment_id = g.id)
 				WHERE g.id = ? AND g.position >= 0 AND s.id = ? AND s.user_id = ?`, id, scriptID, userID).Scan(&text, &take, &status, &voiceOK)
@@ -98,8 +102,9 @@ func (s *Store) Enqueue(userID int64, scriptID string, segmentIDs []string) erro
 				take = rand.Text()
 			}
 			if _, err := tx.Exec(`INSERT INTO takes (id, segment_id, text, voice_id, voice_name, speed, status, quota_day, created_at)
-				SELECT ?, g.id, g.text, g.voice, COALESCE(v.name, 'Suara bawaan'), s.speed, 'antre', ?, ?
-				FROM segments g JOIN scripts s ON s.id = g.script_id LEFT JOIN library_voices v ON v.id = g.voice WHERE g.id = ?
+				SELECT ?, g.id, g.text, g.voice, COALESCE(v.name, c.name, 'Suara bawaan'), s.speed, 'antre', ?, ?
+				FROM segments g JOIN scripts s ON s.id = g.script_id LEFT JOIN library_voices v ON v.id = g.voice
+					LEFT JOIN voices c ON c.id = g.voice AND c.user_id = s.user_id WHERE g.id = ?
 				ON CONFLICT (id) DO UPDATE SET text = excluded.text, voice_id = excluded.voice_id, voice_name = excluded.voice_name,
 					speed = excluded.speed, status = 'antre', error = '', quota_day = excluded.quota_day, created_at = excluded.created_at`,
 				take, today(), stamp(time.Now()), id); err != nil {
@@ -128,8 +133,8 @@ func (s *Store) Claim() (j Job, err error) {
 	err = s.tx(func(tx *sql.Tx) error {
 		for {
 			var user, row int64
-			var table, day, at string
-			err := tx.QueryRow(jobQuery).Scan(&table, &j.ID, &j.Text, &j.Voice, &j.Speed, &j.Language, &day, &user, &at, &row)
+			var table, sample, day, at string
+			err := tx.QueryRow(jobQuery).Scan(&table, &j.ID, &j.Text, &j.Voice, &j.Speed, &sample, &j.SampleText, &j.Language, &day, &user, &at, &row)
 			if errors.Is(err, sql.ErrNoRows) {
 				j = Job{}
 				return nil
@@ -156,6 +161,9 @@ func (s *Store) Claim() (j Job, err error) {
 			if status == "dibuat" {
 				if table == parts.name {
 					j.Upload = s.uploadPath(j.ID)
+				}
+				if sample != "" {
+					j.Sample = s.clonePath(sample)
 				}
 				return nil
 			}

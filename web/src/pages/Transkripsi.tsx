@@ -1,9 +1,11 @@
-import { ArrowLeft, Copy, Download, FileText, Mic, Square, Upload } from 'lucide-react'
+import { ArrowLeft, Copy, Download, FileText, Mic, Upload } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, pesan } from '../api'
-import { alasanRekam, kirim, kosongkanRekaman, rekam, unggah, useRekaman, type Rekaman } from '../audio/rekaman'
+import { alasanRekam } from '../audio/mikrofon'
+import { kirim, kosongkanRekaman, rekam, unggah, useRekaman, type Rekaman } from '../audio/rekaman'
 import { batasMenit } from '../audio/chunk'
 import { TombolLaci } from '../components/Kerangka'
+import { SedangMerekam } from '../components/SedangMerekam'
 import { Konfirmasi } from '../components/dasar/Konfirmasi'
 import { GagalMuat, Kosong, Memuat } from '../components/dasar/Keadaan'
 import { Pilihan } from '../components/dasar/Pilihan'
@@ -108,36 +110,6 @@ function RekamanBaru({ sisa, berubah }: Omit<Props, 'id'>) {
       </label>
       <p className="mt-1 text-kecil text-teks-2">Rekaman dikirim ke OpenRouter dan Fish Audio. Salinan di server ini dihapus setelah transkripnya jadi.</p>
     </section>
-  )
-}
-
-function SedangMerekam({ r }: { r: Extract<Rekaman, { jenis: 'merekam' }> }) {
-  const [detik, setDetik] = useState(0)
-  const [level, setLevel] = useState(0)
-  useEffect(() => {
-    const t = setInterval(() => {
-      setDetik((performance.now() - r.sejak) / 1000)
-      setLevel(r.level())
-    }, 100)
-    return () => clearInterval(t)
-  }, [r])
-  return (
-    <div className="rounded-panel bg-latar p-4">
-      <p className="flex items-center gap-2">
-        <span className="size-2 rounded-bulat bg-gagal" />
-        <span role="status">Merekam</span>
-        <span role="timer" className="ml-auto text-naskah font-semibold tabular-nums">
-          {jam(detik)}
-        </span>
-      </p>
-      <div aria-hidden className="mt-3 mb-4 h-1.5 overflow-hidden rounded-bulat bg-aksen-lembut">
-        <div className="h-full origin-left rounded-bulat bg-aksen" style={{ transform: `scaleX(${level})` }} />
-      </div>
-      <Tombol utama onClick={r.hentikan} className="w-full">
-        <Square className="size-3.5 fill-current" aria-hidden />
-        Selesai
-      </Tombol>
-    </div>
   )
 }
 

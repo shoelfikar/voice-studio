@@ -72,6 +72,23 @@ The server refuses to listen beyond localhost unless you set up TLS or pass `-be
 
 To back up, stop the server and copy the data folder. Do this before upgrading as well: a newer version may update the database, and older versions cannot open it afterwards.
 
+### Docker
+
+The image is built from source, so you only need Docker with Compose. The container serves HTTPS and expects `cert.pem` and `key.pem` in `tls/`. For a home network, a self-signed certificate works after you accept the browser warning. Replace the address with your server's:
+
+```bash
+mkdir -p data tls
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 825 \
+  -subj /CN=voice-studio -addext "subjectAltName=IP:192.168.1.10" \
+  -keyout tls/key.pem -out tls/cert.pem
+echo "OPENROUTER_API_KEY=your-key" > .env
+chmod 600 .env
+docker compose up -d --build
+docker compose exec studio /studio -data /data admin create alice
+```
+
+Open `https://<your server>:8443`. Set `STUDIO_PORT` in `.env` to use another port, or `STUDIO_USER` if your user is not `1000:1000`. Everything the app stores is in `data/`.
+
 ## Development
 
 ```bash
@@ -96,7 +113,7 @@ SQLite runs through a pure Go driver, so the binary builds without cgo.
 
 ## Status
 
-Narration, dialogue, playback, history, team voices, and account management work today. Transcription works too, but its accuracy has only been checked with synthetic Indonesian speech and one short human recording. Voice cloning works, but how closely it matches has only been judged by one person listening to their own cloned voice. The interface has been tested in Chromium on macOS and tried on one phone. The server has been run on macOS, Linux arm64, and Linux amd64. CI builds it on Linux amd64 and runs the binary in an empty root folder.
+Narration, dialogue, playback, history, team voices, and account management work today. Transcription works too, but its accuracy has only been checked with synthetic Indonesian speech and one short human recording. Voice cloning works, but how closely it matches has only been judged by one person listening to their own cloned voice. The interface has been tested in Chromium on macOS and tried on one phone. The server has been run on macOS, Linux arm64, and Linux amd64. CI builds it on Linux amd64 and runs the binary in an empty root folder. The Docker image has only been run on Linux arm64.
 
 ## License
 
